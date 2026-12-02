@@ -52,6 +52,37 @@ def result_status_item(file_info: rx.Var[Dict[str, Any]]) -> rx.Component:
     )
 
 
+def addon_upload_item(addon: rx.Var[Dict[str, Any]]) -> rx.Component:
+    """アドオンごとの最終アップロード日時と、その日に上げたファイル名の一覧"""
+    return rx.hstack(
+        rx.vstack(
+            rx.text(
+                addon["display_name"],
+                font_weight="bold",
+                size="2",
+                color=COLOR_THEME["text_main"],
+            ),
+            rx.text(
+                addon["files_text"],
+                size="1",
+                color="gray",
+            ),
+            align_items="start",
+            spacing="0",
+        ),
+        rx.spacer(),
+        rx.text(
+            addon["last_uploaded_at"],
+            size="2",
+            color=COLOR_THEME["text_main"],
+        ),
+        width="100%",
+        border_bottom=f"1px solid {COLOR_THEME['border']}",
+        padding_y="2",
+        align_items="start",
+    )
+
+
 def upload_content() -> rx.Component:
     """ブラウザからFastAPIへ直接ファイルを送信する画面"""
 
@@ -169,6 +200,63 @@ def upload_content() -> rx.Component:
     """
 
     return rx.vstack(
+        # 最終アップロード日時 (読み取り専用表示)
+        rx.box(
+            rx.vstack(
+                rx.heading(
+                    "最終アップロード日時",
+                    size="4",
+                    color=COLOR_THEME["text_main"],
+                ),
+                rx.text(
+                    "無駄なアップロードを避けるための確認用です。アドオンごとの行には、そのアドオンの最終アップロード日に上げたファイル名を表示します。",
+                    size="2",
+                    color="gray",
+                ),
+
+                rx.divider(
+                    border_color=COLOR_THEME["border"],
+                ),
+
+                rx.hstack(
+                    rx.text(
+                        "全体",
+                        size="2",
+                        font_weight="bold",
+                        color=COLOR_THEME["text_main"],
+                    ),
+                    rx.spacer(),
+                    rx.text(
+                        WebUIState.last_upload_overall,
+                        size="2",
+                        color=COLOR_THEME["text_main"],
+                    ),
+                    width="100%",
+                    border_bottom=f"1px solid {COLOR_THEME['border']}",
+                    padding_y="2",
+                    align_items="center",
+                ),
+
+                rx.foreach(
+                    WebUIState.last_upload_addons,
+                    addon_upload_item,
+                ),
+
+                rx.cond(
+                    WebUIState.last_upload_message,
+                    rx.text(
+                        WebUIState.last_upload_message,
+                        size="1",
+                        color="red",
+                    ),
+                ),
+
+                spacing="3",
+                width="100%",
+            ),
+            **CARD_STYLE,
+        ),
+
         rx.box(
             rx.vstack(
                 rx.heading(
@@ -391,4 +479,3 @@ def upload_page() -> rx.Component:
         upload_content(),
         "📥 データ投入 (Upload)",
     )
-

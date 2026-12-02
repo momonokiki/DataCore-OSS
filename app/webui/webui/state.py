@@ -42,6 +42,12 @@ class WebUIState(rx.State):
     is_finance: bool = False
     is_gpx: bool = False
 
+    # 最終アップロード日時 (アップロード画面の読み取り専用表示)
+    last_upload_overall: str = "―"
+    last_upload_addons: List[Dict[str, Any]] = []
+    last_upload_message: str = ""
+    is_last_upload_loading: bool = False
+
     # ================================================================
     # レシート確認ページ用のステート
     # ================================================================
@@ -161,6 +167,9 @@ class WebUIState(rx.State):
         self.input_password = ""
         self.upload_results = []
         self.ingest_message = ""
+        self.last_upload_overall = "―"
+        self.last_upload_addons = []
+        self.last_upload_message = ""
         return rx.redirect("/")
 
     def handle_browser_upload_result(self, result: str):
@@ -203,6 +212,61 @@ class WebUIState(rx.State):
             self.ingest_message = (
                 f"アップロード結果の処理に失敗しました: {str(e)}"
             )
+
+    # ----------------------------------------------------------------
+    # 最終アップロード日時 (アップロード画面)
+    # ----------------------------------------------------------------
+
+    async def load_last_uploads(self):
+        """最終アップロード日時 (全体 + アドオンごと) を取得する"""
+        if not self.token:
+            return
+
+        self.is_last_upload_loading = True
+        self.last_upload_message = ""
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(
+                    f"{API_URL}/api/v1/uploads/last",
+                    headers=self._auth_headers(),
+                )
+                if response.status_code == 200:
+                    data = response.json()
+
+                    overall = data.get("overall_last_uploaded_at")
+                    if overall:
+                        # ISO表記を "YYYY-MM-DD HH:MM" に簡略化
+                        self.last_upload_overall = str(overall).replace("T", " ")[:16]
+                    else:
+                        self.last_upload_overall = "―"
+
+                    addons: List[Dict[str, Any]] = []
+                    for addon in data.get("addons", []):
+                        uploaded_at = addon.get("last_uploaded_at")
+                        files = list(addon.get("files_on_last_day") or [])
+                        addons.append(
+                            {
+                                "addon_name": addon.get("addon_name", ""),
+                                "display_name": addon.get("display_name", ""),
+                                "last_uploaded_at": (
+                                    str(uploaded_at).replace("T", " ")[:16]
+                                    if uploaded_at
+                                    else "―"
+                                ),
+                                "latest_file_name": addon.get("latest_file_name") or "",
+                                "files_on_last_day": files,
+                                "files_text": "、".join(files),
+                            }
+                        )
+                    self.last_upload_addons = addons
+                else:
+                    self.last_upload_message = f"最終アップロード日時の取得に失敗しました (Status {response.status_code}): {response.text}"
+        except Exception as e:
+            self.last_upload_message = f"バックエンドとの通信に失敗しました: {str(e)}"
+        finally:
+            self.is_last_upload_loading = False
+
     # ----------------------------------------------------------------
     # レシート確認: 一覧
     # ----------------------------------------------------------------
@@ -585,5 +649,4 @@ class WebUIState(rx.State):
         finally:
             self.is_receipt_saving = False
             self.is_receipt_approving = False
-
 
