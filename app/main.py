@@ -10,6 +10,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.finance import router as finance_router
 from app.api.routes.gpx import router as gpx_router
 from app.api.routes.receipts import router as receipts_router
+from app.api.routes.uploads import router as uploads_router
 from app.infrastructure.db.session import get_sync_db_session
 from app.api.routes.search import router as search_router
 from app.infrastructure.db.initializer import run_database_initializer
@@ -36,6 +37,7 @@ app.include_router(auth_router)
 app.include_router(finance_router)
 app.include_router(gpx_router)
 app.include_router(receipts_router)
+app.include_router(uploads_router)
 app.include_router(search_router)
 
 @app.get("/health")
