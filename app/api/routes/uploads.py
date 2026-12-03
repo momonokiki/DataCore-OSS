@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.auth import get_current_user_id
 from app.infrastructure.db.session import get_db_session
-from app.layers.l1_raw.upload_history import get_last_upload_summary
+from app.api.upload_history import get_last_upload_summary
 
 # ロガーの初期化
 logger = logging.getLogger("datacore.uploads")
