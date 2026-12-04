@@ -24,6 +24,15 @@ class Settings(BaseSettings):
 
     # Celery 用設定
     CELERY_BROKER_URL:str= "redis://redis:6379/0"
+
+    # Maintenance (周期ジョブ) のスケジュール
+    # .env で変更できる。未設定なら下のデフォルトで動く。
+    # 曜日は数値だと取り違えやすい (0が日曜か月曜か) ので文字列で受ける
+    LINK_CHECK_HOUR: int = 3
+    LINK_CHECK_MINUTE: int = 10
+    LINK_CHECK_HASH_DAY_OF_WEEK: str = "sunday"
+    LINK_CHECK_HASH_HOUR: int = 3
+    LINK_CHECK_HASH_MINUTE: int = 40
     # 外部API / LLM
     OPENAI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://172.17.0.1:11434"

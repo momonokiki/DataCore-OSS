@@ -6,6 +6,7 @@ from app.infrastructure.db.models.l3_tools import L3Tool
 from app.infrastructure.db.models.users import User
 from app.layers.l1_raw.models import L1File, L1FileUpload
 from app.layers.l2_extracted.models import L2Artifact, L2MediaInfo
+from app.maintenance.models import MaintenanceJobRun
 
 __all__ = [
     "Base",
@@ -20,4 +21,5 @@ __all__ = [
     "L1FileUpload",
     "L2MediaInfo",
     "L2Artifact",
+    "MaintenanceJobRun",
 ]
