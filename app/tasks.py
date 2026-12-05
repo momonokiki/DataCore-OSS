@@ -121,6 +121,19 @@ def initialize_task_registry() -> list[str]:
     )
 
     # -----------------------------------------------------
+    # Maintenance Tasks
+    # -----------------------------------------------------
+
+    maintenance_module = importlib.import_module(
+        "app.maintenance.tasks"
+    )
+
+    register_task_module(
+        maintenance_module,
+        registered_tasks,
+    )
+
+    # -----------------------------------------------------
     # L3 Addon Tasks
     # -----------------------------------------------------
 

@@ -64,6 +64,18 @@ class StorageAdapter(ABC):
         """
         pass
 
+    @abstractmethod
+    async def list_file_hashes(self) -> set[str]:
+        """
+        保存済みファイルのハッシュ一覧を返す
+
+        DBに記録のない孤児ファイルの検出に使う。
+
+        Returns:
+            set[str]: 保存済みのSHA-256ハッシュ値の集合
+        """
+        pass
+
 
 class LocalStorageAdapter(StorageAdapter):
     """ローカルファイルシステム実装"""
@@ -111,6 +123,22 @@ class LocalStorageAdapter(StorageAdapter):
             return False
         storage_path.unlink()
         return True
+
+    async def list_file_hashes(self) -> set[str]:
+        """CASディレクトリを走査して保存済みハッシュの一覧を返す"""
+        hashes: set[str] = set()
+
+        if not self.base_path.exists():
+            return hashes
+
+        for subdir in self.base_path.iterdir():
+            if not subdir.is_dir():
+                continue
+            for entry in subdir.iterdir():
+                if entry.is_file():
+                    hashes.add(entry.name)
+
+        return hashes
 
 
 def calculate_file_hash(content: bytes) -> str:
