@@ -3,6 +3,7 @@
 import base64
 import logging
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -47,6 +48,13 @@ class WebUIState(rx.State):
     last_upload_addons: List[Dict[str, Any]] = []
     last_upload_message: str = ""
     is_last_upload_loading: bool = False
+
+    # 管理画面 (周期ジョブの状態表示と手動実行)
+    maintenance_jobs: List[Dict[str, Any]] = []
+    maintenance_message: str = ""
+    maintenance_error: str = ""
+    is_maintenance_loading: bool = False
+    maintenance_running_job: str = ""
 
     # ================================================================
     # レシート確認ページ用のステート
@@ -170,6 +178,9 @@ class WebUIState(rx.State):
         self.last_upload_overall = "―"
         self.last_upload_addons = []
         self.last_upload_message = ""
+        self.maintenance_jobs = []
+        self.maintenance_message = ""
+        self.maintenance_error = ""
         return rx.redirect("/")
 
     def handle_browser_upload_result(self, result: str):
@@ -266,6 +277,113 @@ class WebUIState(rx.State):
             self.last_upload_message = f"バックエンドとの通信に失敗しました: {str(e)}"
         finally:
             self.is_last_upload_loading = False
+
+    # ----------------------------------------------------------------
+    # 管理画面 (周期ジョブの状態表示と手動実行)
+    # ----------------------------------------------------------------
+
+    async def load_maintenance_status(self):
+        """周期ジョブの状態一覧を取得する"""
+        if not self.token:
+            return
+
+        self.is_maintenance_loading = True
+        self.maintenance_error = ""
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(
+                    f"{API_URL}/api/v1/maintenance/status",
+                    headers=self._auth_headers(),
+                )
+                if response.status_code == 200:
+                    data = response.json()
+
+                    jobs: List[Dict[str, Any]] = []
+                    for job in data.get("jobs", []):
+                        last_run = job.get("last_run") or {}
+                        summary = last_run.get("summary") or {}
+
+                        # 最終実行の表示 (時刻は分単位まで)
+                        started = last_run.get("started_at")
+                        finished = last_run.get("finished_at")
+                        if started:
+                            start_text = str(started).replace("T", " ")[:16]
+                            if finished:
+                                finish_text = str(finished).replace("T", " ")[:16]
+                                last_run_text = f"{start_text} 〜 {finish_text}"
+                            else:
+                                last_run_text = f"{start_text} 〜 (実行中)"
+                        else:
+                            last_run_text = "―"
+
+                        # 結果の要約 (link_check の要約形式)
+                        summary_parts: List[str] = []
+                        if "checked_count" in summary:
+                            summary_parts.append(f"確認 {summary['checked_count']}件")
+                        if "missing_count" in summary:
+                            summary_parts.append(f"欠落 {summary['missing_count']}件")
+                        if "hash_mismatch_count" in summary:
+                            summary_parts.append(f"不一致 {summary['hash_mismatch_count']}件")
+                        if "orphan_count" in summary:
+                            summary_parts.append(f"孤児 {summary['orphan_count']}件")
+
+                        # 次回予定 (分単位まで表示し、過去なら「止まっている」印)
+                        next_run = job.get("next_run_at")
+                        next_run_text = "―"
+                        is_overdue = False
+                        if next_run:
+                            next_dt = datetime.fromisoformat(str(next_run))
+                            next_run_text = next_dt.strftime("%Y-%m-%d %H:%M")
+                            is_overdue = (
+                                next_dt < datetime.now(timezone.utc)
+                                and not job.get("is_running", False)
+                            )
+
+                        jobs.append(
+                            {
+                                "job_name": job.get("job_name", ""),
+                                "display_name": job.get("display_name", ""),
+                                "status": job.get("status", "never_run"),
+                                "is_running": bool(job.get("is_running", False)),
+                                "last_run_text": last_run_text,
+                                "summary_text": " / ".join(summary_parts),
+                                "next_run_text": next_run_text,
+                                "is_overdue": is_overdue,
+                                "error_text": last_run.get("error_message") or "",
+                            }
+                        )
+                    self.maintenance_jobs = jobs
+                else:
+                    self.maintenance_error = f"周期ジョブの状態取得に失敗しました (Status {response.status_code}): {response.text}"
+        except Exception as e:
+            self.maintenance_error = f"バックエンドとの通信に失敗しました: {str(e)}"
+        finally:
+            self.is_maintenance_loading = False
+
+    async def run_maintenance_job(self, job_name: str):
+        """周期ジョブを手動で1回投入する"""
+        if not self.token:
+            return
+
+        self.maintenance_running_job = job_name
+        self.maintenance_message = ""
+        self.maintenance_error = ""
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    f"{API_URL}/api/v1/maintenance/jobs/{job_name}/run",
+                    headers=self._auth_headers(),
+                )
+                if response.status_code == 202:
+                    self.maintenance_message = "投入しました。実行が終わったら「更新」で状態を確認してください。"
+                else:
+                    self.maintenance_error = f"投入に失敗しました (Status {response.status_code}): {response.text}"
+        except Exception as e:
+            self.maintenance_error = f"バックエンドとの通信に失敗しました: {str(e)}"
+        finally:
+            self.maintenance_running_job = ""
 
     # ----------------------------------------------------------------
     # レシート確認: 一覧

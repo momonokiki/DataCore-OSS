@@ -69,6 +69,17 @@ def common_layout(content: rx.Component, page_title: str) -> rx.Component:
                 font_weight="bold",
             ),
 
+            rx.divider(border_color=COLOR_THEME["border"]),
+
+            # 4. 運用セクション
+            rx.text("運用", size="1", color="gray", font_weight="bold"),
+            rx.link(
+                "🛠️ 管理 (Maintenance)",
+                href="/maintenance",
+                color=COLOR_THEME["text_main"],
+                size="2",
+            ),
+
             rx.spacer(),
 
             # ログアウト
