@@ -18,13 +18,19 @@ MODE="${1:-check}"
 
 case "$MODE" in
   check)
-    docker compose exec -T fastapi \
-      celery -A app.tasks.celery_app call maintenance.link_check
+    docker compose exec -T fastapi python -c "
+from app.tasks import celery_app
+result = celery_app.send_task('maintenance.link_check', queue='maintenance')
+print(result.id)
+"
     echo "投入しました。少し待ってから ./scripts/manual_link_check.sh status で結果を見てください"
     ;;
   hash)
-    docker compose exec -T fastapi \
-      celery -A app.tasks.celery_app call maintenance.link_check_hash
+    docker compose exec -T fastapi python -c "
+from app.tasks import celery_app
+result = celery_app.send_task('maintenance.link_check_hash', queue='maintenance')
+print(result.id)
+"
     echo "投入しました。ハッシュ再計算は時間がかかることがあります"
     echo "結果は ./scripts/manual_link_check.sh status で見てください"
     ;;
