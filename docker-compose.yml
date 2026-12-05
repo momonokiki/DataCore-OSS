@@ -50,6 +50,48 @@ services:
       redis:
         condition: service_started
 
+  # 🛠️ Maintenance ワーカー (周期ジョブ専用: リンク確認・バックアップ・アーカイブ系)
+  celery-worker-maintenance:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # -c 1: 取り込み系と同じく同時処理上限を1に絞る
+    # -n: Flower の一覧で取り込み系ワーカーと見分けられるよう名前を付ける
+    # -Q: maintenance キューだけを担当する (入口は1つ、キューで振り分け)
+    command: celery -A app.tasks.celery_app worker --loglevel=INFO -c 1 -E -n maintenance@%h -Q maintenance
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      # 開発時はソースをバインドマウント（再ビルドなしでコード反映）
+      - .:/app
+      - hf_cache:/app/.cache
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # ⏰ Celery Beat (周期スケジューラ)
+  # 二重起動すると予定が二重に発火するため、必ず単独1つのサービスにする
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A app.tasks.celery_app beat --loglevel=INFO
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   # 🌸 Celery Flower (リアルタイムWeb管理・監視UI)
   flower:
     build:
