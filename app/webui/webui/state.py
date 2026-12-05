@@ -3,7 +3,8 @@
 import base64
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -11,6 +12,10 @@ import reflex as rx
 import json
 
 API_URL = os.getenv("API_URL", "http://fastapi:8000")
+
+# 管理画面の時刻表示用タイムゾーン (API は UTC の時刻も返すため、
+# 表示側で JST にそろえる)
+DISPLAY_TZ = ZoneInfo("Asia/Tokyo")
 logger = logging.getLogger("reflex")
 
 
@@ -304,14 +309,15 @@ class WebUIState(rx.State):
                         last_run = job.get("last_run") or {}
                         summary = last_run.get("summary") or {}
 
-                        # 最終実行の表示 (時刻は分単位まで)
+                        # 最終実行の表示 (JST に変換し、分単位まで)
                         started = last_run.get("started_at")
                         finished = last_run.get("finished_at")
                         if started:
-                            start_text = str(started).replace("T", " ")[:16]
+                            start_dt = datetime.fromisoformat(str(started)).astimezone(DISPLAY_TZ)
+                            start_text = start_dt.strftime("%Y-%m-%d %H:%M")
                             if finished:
-                                finish_text = str(finished).replace("T", " ")[:16]
-                                last_run_text = f"{start_text} 〜 {finish_text}"
+                                finish_dt = datetime.fromisoformat(str(finished)).astimezone(DISPLAY_TZ)
+                                last_run_text = f"{start_text} 〜 {finish_dt.strftime('%Y-%m-%d %H:%M')}"
                             else:
                                 last_run_text = f"{start_text} 〜 (実行中)"
                         else:
@@ -328,17 +334,24 @@ class WebUIState(rx.State):
                         if "orphan_count" in summary:
                             summary_parts.append(f"孤児 {summary['orphan_count']}件")
 
-                        # 次回予定 (分単位まで表示し、過去なら「止まっている」印)
+                        # 次回予定 (JST に変換し、分単位まで表示。
+                        # 過去なら「止まっている」印)
                         next_run = job.get("next_run_at")
                         next_run_text = "―"
                         is_overdue = False
                         if next_run:
-                            next_dt = datetime.fromisoformat(str(next_run))
-                            next_run_text = next_dt.strftime("%Y-%m-%d %H:%M")
+                            next_dt = datetime.fromisoformat(str(next_run)).astimezone(DISPLAY_TZ)
                             is_overdue = (
                                 next_dt < datetime.now(timezone.utc)
                                 and not job.get("is_running", False)
                             )
+                            # スケジュールの粒度は分単位で、API の計算値は
+                            # 必ず本来の発火時刻より手前になる (誤差は
+                            # マイナス側のみ)。秒以下を切り上げて表示する
+                            rounded = next_dt.replace(second=0, microsecond=0)
+                            if next_dt.second or next_dt.microsecond:
+                                rounded += timedelta(minutes=1)
+                            next_run_text = rounded.strftime("%Y-%m-%d %H:%M")
 
                         jobs.append(
                             {
