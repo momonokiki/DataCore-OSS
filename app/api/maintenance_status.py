@@ -89,13 +89,21 @@ def derive_status(last_run: Optional[MaintenanceJobRun], anomaly_count: int) -> 
     return "anomaly" if anomaly_count > 0 else "ok"
 
 
-def estimate_next_run(schedule_entry: str, anchor: datetime) -> Optional[datetime]:
+def estimate_next_run(
+    schedule_entry: str, anchor: datetime, now: datetime
+) -> Optional[datetime]:
     """
     beat_schedule の crontab から、anchor の次の発火時刻を返す。
 
     anchor には最新の実行の開始時刻を渡す。beat が止まると anchor が
     更新されなくなるため、戻り値は過去に取り残される。それによって
     「確認自体が止まっている」ことが画面から分かる。
+
+    celery の crontab.remaining_estimate(anchor) は
+    「anchor の次の発火時刻 − 現在時刻」を返す (実測で確認済み)。
+    そのため anchor ではなく now に足すのが正しい。
+    また anchor はアプリのタイムゾーンに変換してから渡す
+    (UTC のまま渡すと celery 側で誤って解釈される。実測で確認済み)。
     """
     entry = celery_app.conf.beat_schedule.get(schedule_entry)
     if not entry:
@@ -103,12 +111,15 @@ def estimate_next_run(schedule_entry: str, anchor: datetime) -> Optional[datetim
     schedule = entry.get("schedule")
     if schedule is None:
         return None
+    tz = ZoneInfo(settings.TIMEZONE)
+    if anchor.tzinfo is None:
+        anchor = anchor.replace(tzinfo=tz)
     try:
-        remaining: timedelta = schedule.remaining_estimate(anchor)
+        remaining: timedelta = schedule.remaining_estimate(anchor.astimezone(tz))
     except Exception:
         logger.exception("次回予定の計算に失敗しました: %s", schedule_entry)
         return None
-    return anchor + remaining
+    return now + remaining
 
 
 async def get_latest_run(
@@ -155,7 +166,7 @@ async def get_maintenance_status(session: AsyncSession) -> dict:
                     else None
                 ),
                 "next_run_at": estimate_next_run(
-                    definition["schedule_entry"], anchor
+                    definition["schedule_entry"], anchor, now
                 ),
             }
         )
