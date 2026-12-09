@@ -1,0 +1,1 @@
+{"name":"yomitoku_layout","produces":["addon_l3_yomitoku_layout_runs","addon_l3_yomitoku_layout_lines"],"requires":[{"artifact":"ocr_text","needs":["bounding_box.words[].points","bounding_box.words[].content"]}]}

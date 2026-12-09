@@ -1,0 +1,1 @@
+{"name":"gpx_stay","produces":["addon_l3_gpx_stays"],"requires":[{"table":"l1_files"}]}

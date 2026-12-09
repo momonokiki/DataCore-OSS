@@ -1,0 +1,1 @@
+{"name":"receipt_classify_exp","produces":["addon_l3_receipt_classify_exp_runs","addon_l3_receipt_classify_exp_lines","addon_l3_receipt_classify_exp_spans"],"requires":[{"table":"addon_l3_yomitoku_layout_runs"},{"table":"addon_l3_yomitoku_layout_lines"}]}
