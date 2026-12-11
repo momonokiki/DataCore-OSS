@@ -435,6 +435,14 @@ cmd_addon_setup() {
     read -r -a addon_list <<< "$enabled_addons"
     unset IFS
 
+    # アドオン宣言 (addon.json) の整合性検証。副作用の前に矛盾を止める
+    echo "-> アドオン宣言の整合性を確認します..."
+    if ! compose run --rm --no-deps fastapi \
+        python -m scripts.check_addon_declarations graph; then
+        echo "エラー: アドオン宣言の検証に失敗しました。setup を中止します。" >&2
+        return 1
+    fi
+
     for addon in "${addon_list[@]}"; do
         addon=$(printf '%s' "$addon" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 
@@ -468,6 +476,14 @@ cmd_addon_setup() {
         compose run --rm --no-deps fastapi \
             python -m "$setup_module"
     done
+
+    # 宣言テーブルの DB 実在確認。setup が作ったテーブルと宣言を照合する
+    echo "-> 宣言テーブルの実在を確認します..."
+    if ! compose run --rm --no-deps fastapi \
+        python -m scripts.check_addon_declarations tables; then
+        echo "エラー: 宣言テーブルの実在確認に失敗しました。" >&2
+        return 1
+    fi
 
     echo "=== [addon-setup] 完了 ==="
 }
