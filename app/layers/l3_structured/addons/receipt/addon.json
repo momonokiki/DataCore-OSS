@@ -1,1 +1,1 @@
-{"name":"receipt","produces":["addon_l3_receipt_totals","addon_l3_receipt_items"],"requires":[{"artifact":"ocr_text","needs":["content_text"]}]}
+{"name":"receipt","produces":["addon_l3_receipt_totals","addon_l3_receipt_items"],"requires":[{"table":"l2_artifacts","artifact":"ocr_text","needs":["content_text"]}]}
