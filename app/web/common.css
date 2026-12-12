@@ -1,0 +1,236 @@
+/* DataCore 共通スタイル
+   色・背景・ヘッダ・メニュー・ボタン・入力欄の見た目をここに集める。
+   ページ固有の配置は各ページの CSS に書く。
+   配色: 白基調、ピンクを主役に水色と黄緑を差し色にする。 */
+
+:root {
+  --bg: #ffffff;
+  --surface: #fff7fa;
+  --border: #f3d9e2;
+  --text: #5a4a52;
+  --muted: #a08b94;
+  --accent: #f48fb1;
+  --accent-strong: #c25e85;
+  --accent-hover: #e5639a;
+  --accent-soft: #ffe4ef;
+  --sky: #4a90b8;
+  --sky-soft: #e8f6fc;
+  --sky-border: #bfe3f2;
+  --leaf: #6d9c3f;
+  --leaf-soft: #eef7dd;
+  --leaf-border: #cde6a5;
+  --danger: #e57373;
+  --radius: 12px;
+  --radius-pill: 999px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", sans-serif;
+  line-height: 1.6;
+}
+
+/* ---------- ヘッダとメニュー ---------- */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 2px solid #f8c8dc;
+}
+
+.site-title {
+  font-weight: bold;
+  white-space: nowrap;
+  color: var(--accent-strong);
+}
+
+.site-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.site-nav a {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-nav a:hover {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.site-nav a.active {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: bold;
+}
+
+.header-spacer {
+  flex: 1;
+}
+
+#menu-button {
+  display: none;
+}
+
+/* 狭い画面ではメニューを畳んでハンバーガーにする */
+@media (max-width: 720px) {
+  #menu-button {
+    display: block;
+  }
+
+  .site-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    padding: 8px 16px;
+    background: var(--bg);
+    border-bottom: 2px solid #f8c8dc;
+  }
+
+  .site-nav.open {
+    display: flex;
+  }
+}
+
+/* ---------- 本文 ---------- */
+
+main.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1 {
+  font-size: 20px;
+  margin: 8px 0 16px;
+  color: var(--accent-strong);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* ---------- タグ ---------- */
+
+.tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+}
+
+.tag-pink {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.tag-sky {
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.tag-leaf {
+  background: var(--leaf-soft);
+  color: var(--leaf);
+}
+
+/* ---------- ボタンと入力欄 ---------- */
+
+button,
+.btn {
+  padding: 8px 18px;
+  border: 1px solid var(--leaf-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--leaf);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button:hover,
+.btn:hover {
+  background: var(--leaf-soft);
+}
+
+button.primary,
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent-hover);
+  color: #fff;
+  font-weight: bold;
+}
+
+button.primary:hover,
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+#menu-button {
+  padding: 8px 12px;
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--accent-strong);
+}
+
+#logout-button {
+  border-color: var(--sky-border);
+  background: var(--bg);
+  color: var(--sky);
+}
+
+#logout-button:hover {
+  background: var(--sky-soft);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+select {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+label {
+  display: block;
+  margin-bottom: 12px;
+}
+
+label > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
