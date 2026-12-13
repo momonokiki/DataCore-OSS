@@ -53,7 +53,7 @@ LEFT JOIN addon_store_categories m
     ON m.store_name = {STORE_NAME_EXPR}
 WHERE s.account_id = 'jcb_card'
 GROUP BY {STORE_NAME_EXPR}, m.category
-ORDER BY total_amount DESC
+ORDER BY tx_count DESC, total_amount DESC
 """
 
 MONTHLY_SQL = f"""
@@ -95,7 +95,7 @@ async def list_stores(
     user_id: str = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """利用先の一覧（件数・合計金額・現在の項目）を金額の大きい順に返す。"""
+    """利用先の一覧（件数・合計金額・現在の項目）を件数の多い順に返す。"""
     await _ensure_table(session)
     result = await session.execute(
         text(STORES_SQL), {"default_category": DEFAULT_CATEGORY}
