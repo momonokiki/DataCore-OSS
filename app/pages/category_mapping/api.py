@@ -5,6 +5,9 @@ JCB 明細の利用先名（括弧以降の注記を除いたもの）を一覧�
 分類は本人の判断の記録であり、明細そのものは書き換えない。
 未分類の利用先は「その他」として扱う。
 
+項目（タグ）自体は addon_store_category_tags テーブルで持ち、
+画面から追加できる。初期の6項目は初回アクセス時に投入する。
+
 月×項目の集計は、保存された対応表を使ってその場で計算する。
 結果は保存しない。
 """
@@ -23,17 +26,60 @@ logger = logging.getLogger("datacore.pages.category_mapping")
 
 router = APIRouter(prefix="/api/v1/category-mapping", tags=["category_mapping"])
 
-CATEGORIES = ["食品", "日用品", "外食", "コンビニ", "クリエイトSD", "その他"]
+# 初期の項目。並び順つきでタグテーブルへ投入する。
+# 「その他」は未分類の受け皿なので、追加した項目より後ろに置く。
+INITIAL_CATEGORIES = [
+    ("食品", 10),
+    ("日用品", 20),
+    ("外食", 30),
+    ("コンビニ", 40),
+    ("クリエイトSD", 50),
+    ("その他", 900),
+]
 DEFAULT_CATEGORY = "その他"
 
-# 分類の保存先。読み側アドオンには setup の仕組みがまだ無いため、
+# 分類とタグの保存先。読み側アドオンには setup の仕組みがまだ無いため、
 # 初回アクセス時に作る。addon_ 接頭辞は initializer の対象印に合わせる。
-CREATE_TABLE_SQL = """
-CREATE TABLE IF NOT EXISTS addon_store_categories (
-    store_name TEXT PRIMARY KEY,
-    category TEXT NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE_TABLES_SQL = [
+    """
+    CREATE TABLE IF NOT EXISTS addon_store_categories (
+        store_name TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS addon_store_category_tags (
+        name TEXT PRIMARY KEY,
+        sort_order INTEGER NOT NULL DEFAULT 100,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+]
+
+SEED_TAGS_SQL = """
+INSERT INTO addon_store_category_tags (name, sort_order)
+VALUES (:name, :sort_order)
+ON CONFLICT (name) DO NOTHING
+"""
+
+LIST_TAGS_SQL = """
+SELECT name FROM addon_store_category_tags
+ORDER BY sort_order, created_at, name
+"""
+
+ADD_TAG_SQL = """
+INSERT INTO addon_store_category_tags (name, sort_order)
+VALUES (
+    :name,
+    COALESCE(
+        (SELECT MAX(sort_order) FROM addon_store_category_tags
+         WHERE sort_order < 900),
+        0
+    ) + 10
 )
+ON CONFLICT (name) DO NOTHING
+RETURNING name
 """
 
 # 利用先名は括弧以降（支払い方法などの注記）を除いて集計する。
@@ -84,9 +130,23 @@ class CategoryUpdate(BaseModel):
     category: str
 
 
-async def _ensure_table(session: AsyncSession) -> None:
-    await session.execute(text(CREATE_TABLE_SQL))
+class TagCreate(BaseModel):
+    name: str
+
+
+async def _ensure_tables(session: AsyncSession) -> None:
+    for sql in CREATE_TABLES_SQL:
+        await session.execute(text(sql))
+    for name, sort_order in INITIAL_CATEGORIES:
+        await session.execute(
+            text(SEED_TAGS_SQL), {"name": name, "sort_order": sort_order}
+        )
     await session.commit()
+
+
+async def _list_categories(session: AsyncSession) -> list[str]:
+    result = await session.execute(text(LIST_TAGS_SQL))
+    return [row.name for row in result]
 
 
 @router.get("/stores")
@@ -96,7 +156,8 @@ async def list_stores(
     session: AsyncSession = Depends(get_db_session),
 ):
     """利用先の一覧（件数・合計金額・現在の項目）を件数の多い順に返す。"""
-    await _ensure_table(session)
+    await _ensure_tables(session)
+    categories = await _list_categories(session)
     result = await session.execute(
         text(STORES_SQL), {"default_category": DEFAULT_CATEGORY}
     )
@@ -112,7 +173,7 @@ async def list_stores(
         for row in result
     ]
     response.headers["Cache-Control"] = "private, no-cache"
-    return {"categories": CATEGORIES, "stores": stores}
+    return {"categories": categories, "stores": stores}
 
 
 @router.post("/stores/category")
@@ -122,11 +183,12 @@ async def update_store_category(
     session: AsyncSession = Depends(get_db_session),
 ):
     """利用先1件の項目を保存する。"""
-    if body.category not in CATEGORIES:
-        raise HTTPException(status_code=400, detail="未知の項目です")
     if not body.store_name.strip():
         raise HTTPException(status_code=400, detail="利用先名が空です")
-    await _ensure_table(session)
+    await _ensure_tables(session)
+    categories = await _list_categories(session)
+    if body.category not in categories:
+        raise HTTPException(status_code=400, detail="未知の項目です")
     await session.execute(
         text(UPSERT_SQL),
         {"store_name": body.store_name, "category": body.category},
@@ -136,6 +198,28 @@ async def update_store_category(
     return {"store_name": body.store_name, "category": body.category}
 
 
+@router.post("/categories")
+async def add_category(
+    body: TagCreate,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """項目（タグ）を追加する。既にある名前はそのまま返す。"""
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="項目名が空です")
+    if len(name) > 50:
+        raise HTTPException(status_code=400, detail="項目名が長すぎます")
+    await _ensure_tables(session)
+    result = await session.execute(text(ADD_TAG_SQL), {"name": name})
+    added = result.first() is not None
+    await session.commit()
+    if added:
+        logger.info("項目を追加しました: %s", name)
+    categories = await _list_categories(session)
+    return {"added": added, "categories": categories}
+
+
 @router.get("/monthly")
 async def monthly_totals(
     response: Response,
@@ -143,7 +227,8 @@ async def monthly_totals(
     session: AsyncSession = Depends(get_db_session),
 ):
     """対応表を使った月×項目の使用額を返す。"""
-    await _ensure_table(session)
+    await _ensure_tables(session)
+    categories = await _list_categories(session)
     result = await session.execute(
         text(MONTHLY_SQL), {"default_category": DEFAULT_CATEGORY}
     )
@@ -157,4 +242,4 @@ async def monthly_totals(
         for row in result
     ]
     response.headers["Cache-Control"] = "private, no-cache"
-    return {"categories": CATEGORIES, "rows": rows}
+    return {"categories": categories, "rows": rows}

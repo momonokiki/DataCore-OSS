@@ -180,7 +180,48 @@ async function updateCategory(store, category, select) {
   }
 }
 
+async function addTag() {
+  const input = document.getElementById("new-tag-name");
+  const button = document.getElementById("add-tag-button");
+  const messageEl = document.getElementById("mapping-message");
+  const name = input.value.trim();
+  if (!name) return;
+  showError("");
+  button.disabled = true;
+  try {
+    const res = await apiFetch("/api/v1/category-mapping/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      showError(`項目の追加に失敗しました (Status ${res.status}): ${body}`);
+      return;
+    }
+    const data = await res.json();
+    messageEl.textContent = data.added
+      ? `項目「${name}」を追加しました。`
+      : `項目「${name}」は既にあります。`;
+    input.value = "";
+    await loadStores();
+    await loadMonthly();
+  } catch (e) {
+    if (e.message !== "unauthorized") {
+      showError(`バックエンドとの通信に失敗しました: ${e.message}`);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  document.getElementById("add-tag-button").addEventListener("click", addTag);
+  document
+    .getElementById("new-tag-name")
+    .addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addTag();
+    });
   document
     .getElementById("only-other")
     .addEventListener("change", renderStores);

@@ -52,3 +52,14 @@ select.category-select {
   color: var(--text);
   font-size: 14px;
 }
+
+.add-tag {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.add-tag input {
+  flex: 1;
+  max-width: 240px;
+}
