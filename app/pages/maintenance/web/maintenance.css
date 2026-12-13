@@ -1,24 +1,5 @@
 /* 管理ページ固有の配置 */
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
-  margin-bottom: 16px;
-}
-
-.card h2 {
-  font-size: 16px;
-  margin: 0 0 8px;
-  color: var(--accent-strong);
-}
-
-.card p.muted {
-  margin: 0 0 12px;
-  font-size: 13px;
-}
-
 .job {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
@@ -63,11 +44,6 @@
 
 .job .run-button {
   margin-top: 8px;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 .badge-ok {

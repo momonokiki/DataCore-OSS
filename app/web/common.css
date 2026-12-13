@@ -234,3 +234,29 @@ label > span {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ---------- カード ---------- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  color: var(--accent-strong);
+}
+
+.card p.muted {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
