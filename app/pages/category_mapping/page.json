@@ -1,0 +1,13 @@
+{
+  "name": "category_mapping",
+  "title": "項目の対応表",
+  "menu_order": 40,
+  "requires": [
+    {
+      "table": "addon_l3_kakeibo_transactions"
+    },
+    {
+      "table": "addon_l3_kakeibo_statements"
+    }
+  ]
+}
