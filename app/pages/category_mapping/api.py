@@ -52,7 +52,7 @@ JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN addon_store_categories m
     ON m.store_name = {STORE_NAME_EXPR}
 WHERE s.account_id = 'jcb_card'
-GROUP BY store_name, m.category
+GROUP BY {STORE_NAME_EXPR}, m.category
 ORDER BY total_amount DESC
 """
 
@@ -67,7 +67,7 @@ JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN addon_store_categories m
     ON m.store_name = {STORE_NAME_EXPR}
 WHERE s.account_id = 'jcb_card'
-GROUP BY month, category
+GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category
 ORDER BY month, category
 """
 
