@@ -1,0 +1,98 @@
+/* タイムラプス固有の配置。色の基調は common.css に従い、
+   描画領域（canvas）だけ点と線が見やすい暗い面にする。 */
+
+.timelapse-page {
+  max-width: 1200px;
+}
+
+.timelapse-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: baseline;
+}
+
+#clock {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sky);
+  font-weight: bold;
+}
+
+#stats {
+  font-size: 13px;
+}
+
+.legend {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 0 10px;
+}
+
+.legend-stay {
+  color: var(--sky);
+}
+
+.legend-pay {
+  color: var(--accent);
+}
+
+#message {
+  font-size: 13px;
+  min-height: 1.4em;
+}
+
+#wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#cv {
+  background: #2b2430;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  flex: 1 1 520px;
+  max-width: 900px;
+  width: 100%;
+  height: auto;
+}
+
+#log {
+  flex: 1 1 220px;
+  max-width: 340px;
+  font-size: 12.5px;
+}
+
+#log h2 {
+  font-size: 13px;
+  margin: 2px 0 6px;
+  color: var(--muted);
+}
+
+#log .entry {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+#log .amt {
+  color: var(--accent-strong);
+  font-weight: bold;
+}
+
+#log .noloc {
+  color: var(--muted);
+}
+
+#controls {
+  padding: 12px 0 18px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+input[type="range"] {
+  flex: 1 1 240px;
+  accent-color: var(--accent);
+}

@@ -15,6 +15,7 @@ from app.api.routes.maintenance import router as maintenance_router
 from app.infrastructure.db.session import get_sync_db_session
 from app.api.routes.search import router as search_router
 from app.infrastructure.db.initializer import run_database_initializer
+from app.pages.loader import register_page_addons
 # FastAPI アプリケーション作成
 
 app = FastAPI(
@@ -41,6 +42,10 @@ app.include_router(receipts_router)
 app.include_router(uploads_router)
 app.include_router(maintenance_router)
 app.include_router(search_router)
+
+# 読み側アドオン（UI アドオン）と共通部品の静的配信。
+# ページが増えてもここは触らない。app/pages/ にフォルダを足すだけ。
+register_page_addons(app)
 
 @app.get("/health")
 async def health_check():
