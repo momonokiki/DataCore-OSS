@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイムラプス | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="timelapse.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page timelapse-page">
+  <h1>タイムラプス</h1>
+  <div class="timelapse-head">
+    <div id="clock">—</div>
+    <div id="stats" class="muted"></div>
+  </div>
+  <div class="legend">
+    <span class="legend-stay">●</span> 滞在（大きい点＝今いる滞在）
+    <span class="legend-pay">●</span> 決済（円の大きさ＝金額）
+    線＝滞在の移動順
+  </div>
+  <div id="message" class="error" role="alert"></div>
+  <div id="wrap">
+    <canvas id="cv" width="900" height="620"></canvas>
+    <div id="log"><h2>決済ログ</h2><div id="logbody"></div></div>
+  </div>
+  <div id="controls">
+    <button id="play" class="primary" type="button">▶ 再生</button>
+    <select id="speed">
+      <option value="0.5">0.5倍</option>
+      <option value="1" selected>1倍（全期間 約90秒）</option>
+      <option value="2">2倍</option>
+      <option value="4">4倍</option>
+      <option value="10">10倍</option>
+    </select>
+    <input type="range" id="slider" min="0" max="1000" value="0">
+  </div>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="timelapse.js"></script>
+</body>
+</html>

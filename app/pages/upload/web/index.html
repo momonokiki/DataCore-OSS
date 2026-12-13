@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アップロード | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="upload.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page">
+  <h1>アップロード</h1>
+
+  <section class="card">
+    <h2>最終アップロード日時</h2>
+    <p class="muted">無駄なアップロードを避けるための確認用です。アドオンごとの行には、そのアドオンの最終アップロード日に上げたファイル名を表示します。</p>
+    <div class="row row-head">
+      <span class="row-name">全体</span>
+      <span id="last-upload-overall">―</span>
+    </div>
+    <div id="last-upload-addons"></div>
+    <p id="last-upload-message" class="error"></p>
+  </section>
+
+  <section class="card">
+    <h2>ファイルをインジェスト層へ投入</h2>
+    <p class="muted">原本ファイルを L1 CAS 層へ保存し、必要に応じて Celery パイプラインを起動します。</p>
+
+    <label class="toggle-row">
+      <span>取り込み後、Celery 構造化パイプラインを自動起動する</span>
+      <input type="checkbox" id="opt-pipeline" checked>
+    </label>
+
+    <label class="toggle-row">
+      <span>金融機関の CSV 明細として処理する
+        <small>※JCB カード、またはゆうちょ銀行の CSV 解析を実行します</small>
+      </span>
+      <input type="checkbox" id="opt-finance">
+    </label>
+
+    <label class="toggle-row">
+      <span>GPX の滞在検出として処理する
+        <small>※GPS ロガーの GPX から滞在（重心・滞在時間）を抽出します</small>
+      </span>
+      <input type="checkbox" id="opt-gpx">
+    </label>
+
+    <input type="file" id="upload-files" multiple
+           accept="image/*,.pdf,.csv,.gpx,application/gpx+xml">
+
+    <button id="upload-button" class="primary wide">選択したファイルをアップロード</button>
+  </section>
+
+  <section class="card" id="result-card" hidden>
+    <h2>パイプライン処理ステータス</h2>
+    <p id="ingest-message" class="result-message"></p>
+    <div id="upload-results"></div>
+  </section>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="upload.js"></script>
+</body>
+</html>

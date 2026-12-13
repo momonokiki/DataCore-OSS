@@ -1,0 +1,251 @@
+"use strict";
+
+// タイムラプス表示。
+// データは /api/v1/timelapse/data から JSON で1回取得し、
+// 再生の計算と描画はブラウザの中で行う。データはメモリ上だけに保持する。
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const clockEl = document.getElementById("clock");
+const statsEl = document.getElementById("stats");
+const messageEl = document.getElementById("message");
+const logEl = document.getElementById("logbody");
+const slider = document.getElementById("slider");
+const playBtn = document.getElementById("play");
+const speedSel = document.getElementById("speed");
+
+// epoch 秒を JST の "YYYY/MM/DD HH:MM" に整形する。
+const jstFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+function fmt(sec) {
+  return jstFormat.format(new Date(sec * 1000));
+}
+
+async function loadData() {
+  // apiFetch は common.js の共通処理。未ログインならログイン画面へ飛ぶ。
+  const res = await apiFetch("/api/v1/timelapse/data");
+  if (!res.ok) {
+    messageEl.textContent = "データの取得に失敗しました (HTTP " + res.status + ")。";
+    return null;
+  }
+  return res.json();
+}
+
+function start(data) {
+  const stays = data.stays.map((s) => ({
+    s: Date.parse(s.started_at) / 1000,
+    e: Date.parse(s.ended_at) / 1000,
+    lat: s.latitude,
+    lon: s.longitude,
+  }));
+  const pays = data.payments.map((p) => ({
+    t: Date.parse(p.transaction_at) / 1000,
+    amt: p.total_amount,
+    line: p.total_line_text || "",
+    lat: p.latitude,
+    lon: p.longitude,
+  }));
+
+  if (stays.length === 0 && pays.length === 0) {
+    messageEl.textContent = "表示できるデータがありません。";
+    return;
+  }
+
+  const t0 = Math.min(
+    ...stays.map((s) => s.s),
+    ...pays.map((p) => p.t)
+  );
+  const t1 = Math.max(
+    ...stays.map((s) => s.e),
+    ...pays.map((p) => p.t)
+  );
+
+  const points = [
+    ...stays,
+    ...pays.filter((p) => p.lat != null),
+  ];
+  const lats = points.map((p) => p.lat);
+  const lons = points.map((p) => p.lon);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons);
+  const maxLon = Math.max(...lons);
+  const meanLat = (minLat + maxLat) / 2;
+  const kx = Math.cos((meanLat * Math.PI) / 180);
+  const padLat = (maxLat - minLat) * 0.06 + 0.002;
+  const padLon = (maxLon - minLon) * 0.06 + 0.002;
+
+  function X(lon) {
+    return (
+      (((lon - (minLon - padLon)) * kx) /
+        ((maxLon - minLon + 2 * padLon) * kx)) *
+      cv.width
+    );
+  }
+  function Y(lat) {
+    return (
+      cv.height -
+      ((lat - (minLat - padLat)) / (maxLat - minLat + 2 * padLat)) * cv.height
+    );
+  }
+
+  let cur = t0;
+  let playing = false;
+  let lastTs = null;
+  const BASE = (t1 - t0) / 90; // 1倍 = 全期間90秒
+
+  function drawLog(recent) {
+    // レシート由来の文字列は HTML として解釈させず、textContent で入れる。
+    logEl.replaceChildren();
+    if (recent.length === 0) {
+      const div = document.createElement("div");
+      div.className = "entry noloc";
+      div.textContent = "まだ決済がありません";
+      logEl.appendChild(div);
+      return;
+    }
+    for (const p of recent) {
+      const div = document.createElement("div");
+      div.className = "entry";
+
+      const head = document.createElement("div");
+      head.textContent = fmt(p.t) + "　";
+      const amt = document.createElement("span");
+      if (p.amt) {
+        amt.className = "amt";
+        amt.textContent = p.amt.toLocaleString() + "円";
+      } else {
+        amt.textContent = "金額なし";
+      }
+      head.appendChild(amt);
+      if (p.lat == null) {
+        const noloc = document.createElement("span");
+        noloc.className = "noloc";
+        noloc.textContent = "　場所なし";
+        head.appendChild(noloc);
+      }
+      div.appendChild(head);
+
+      if (p.line) {
+        const line = document.createElement("div");
+        line.className = "noloc";
+        line.textContent = p.line;
+        div.appendChild(line);
+      }
+      logEl.appendChild(div);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+
+    // 滞在の全地点 (文脈)
+    ctx.fillStyle = "rgba(125,211,252,0.18)";
+    for (const s of stays) {
+      ctx.beginPath();
+      ctx.arc(X(s.lon), Y(s.lat), 3, 0, 7);
+      ctx.fill();
+    }
+
+    // 移動の軌跡 (経過した滞在を順に結ぶ)
+    const visited = stays.filter((s) => s.s <= cur);
+    ctx.strokeStyle = "rgba(56,189,248,0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    visited.forEach((s, i) => {
+      const x = X(s.lon);
+      const y = Y(s.lat);
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = "rgba(125,211,252,0.75)";
+    for (const s of visited) {
+      ctx.beginPath();
+      ctx.arc(X(s.lon), Y(s.lat), 3.5, 0, 7);
+      ctx.fill();
+    }
+
+    // 今いる滞在
+    const now = stays.find((s) => s.s <= cur && cur < s.e);
+    if (now) {
+      ctx.fillStyle = "#7dd3fc";
+      ctx.beginPath();
+      ctx.arc(X(now.lon), Y(now.lat), 8, 0, 7);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(125,211,252,0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(X(now.lon), Y(now.lat), 13, 0, 7);
+      ctx.stroke();
+    }
+
+    // 決済 (出た順に、12時間で薄くなる)
+    let shown = 0;
+    let sum = 0;
+    for (const p of pays) {
+      if (p.t > cur) break;
+      shown++;
+      if (p.amt) sum += p.amt;
+      if (p.lat == null) continue;
+      const age = (cur - p.t) / 43200;
+      const alpha = Math.max(0.15, 1 - age * 0.85);
+      const r = p.amt
+        ? Math.min(3 + 2.4 * Math.sqrt(p.amt / 1000), 26)
+        : 3.5;
+      ctx.fillStyle = `rgba(251,191,36,${alpha})`;
+      ctx.beginPath();
+      ctx.arc(X(p.lon), Y(p.lat), r, 0, 7);
+      ctx.fill();
+    }
+
+    clockEl.textContent = fmt(Math.floor(cur));
+    statsEl.textContent =
+      "決済 " + shown + " 件 ・ 合計 " + sum.toLocaleString() + " 円";
+    slider.value = Math.round(((cur - t0) / (t1 - t0)) * 1000);
+    drawLog(pays.filter((p) => p.t <= cur).slice(-12).reverse());
+  }
+
+  function tick(ts) {
+    if (!playing) return;
+    if (lastTs == null) lastTs = ts;
+    cur += ((ts - lastTs) / 1000) * BASE * parseFloat(speedSel.value);
+    lastTs = ts;
+    if (cur >= t1) {
+      cur = t1;
+      playing = false;
+      playBtn.textContent = "▶ 再生";
+    }
+    draw();
+    if (playing) requestAnimationFrame(tick);
+  }
+
+  playBtn.addEventListener("click", () => {
+    if (cur >= t1) cur = t0;
+    playing = !playing;
+    lastTs = null;
+    playBtn.textContent = playing ? "⏸ 一時停止" : "▶ 再生";
+    if (playing) requestAnimationFrame(tick);
+  });
+  slider.addEventListener("input", () => {
+    cur = t0 + ((t1 - t0) * slider.value) / 1000;
+    draw();
+  });
+
+  draw();
+}
+
+loadData()
+  .then((data) => {
+    if (data) start(data);
+  })
+  .catch(() => {
+    messageEl.textContent = "サーバに接続できませんでした。";
+  });
