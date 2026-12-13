@@ -1,18 +1,20 @@
 """項目の対応表（店名→項目）の作業用 API。
 
 JCB 明細の利用先名（括弧以降の注記を除いたもの）を一覧し、
-項目への分類を addon_store_categories テーブルへ保存する。
+項目への分類を models.py の StoreCategory テーブルへ保存する。
 分類は本人の判断の記録であり、明細そのものは書き換えない。
 未分類の利用先は「その他」として扱う。
 
-項目（タグ）自体は addon_store_category_tags テーブルで持ち、
+項目（タグ）自体は models.py の CategoryTag テーブルで持ち、
 画面から追加できる。初期の6項目は初回アクセス時に投入する。
 
 月×項目の集計は、保存された対応表を使ってその場で計算する。
 結果は保存しない。
 """
 
+import importlib.util
 import logging
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
@@ -23,6 +25,18 @@ from app.api.routes.auth import get_current_user_id
 from app.infrastructure.db.session import get_db_session
 
 logger = logging.getLogger("datacore.pages.category_mapping")
+
+# テーブル定義は同じ束の models.py が正。api.py は loader から
+# 単体ファイルとして読み込まれるため、相対 import ではなくパスで読む。
+_models_spec = importlib.util.spec_from_file_location(
+    "datacore_page_category_mapping_models",
+    Path(__file__).resolve().parent / "models.py",
+)
+models = importlib.util.module_from_spec(_models_spec)
+_models_spec.loader.exec_module(models)
+
+STORE_CATEGORIES_TABLE = models.StoreCategory.__tablename__
+CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__
 
 router = APIRouter(prefix="/api/v1/category-mapping", tags=["category_mapping"])
 
@@ -38,42 +52,24 @@ INITIAL_CATEGORIES = [
 ]
 DEFAULT_CATEGORY = "その他"
 
-# 分類とタグの保存先。読み側アドオンには setup の仕組みがまだ無いため、
-# 初回アクセス時に作る。addon_ 接頭辞は initializer の対象印に合わせる。
-CREATE_TABLES_SQL = [
-    """
-    CREATE TABLE IF NOT EXISTS addon_store_categories (
-        store_name TEXT PRIMARY KEY,
-        category TEXT NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS addon_store_category_tags (
-        name TEXT PRIMARY KEY,
-        sort_order INTEGER NOT NULL DEFAULT 100,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    )
-    """,
-]
 
-SEED_TAGS_SQL = """
-INSERT INTO addon_store_category_tags (name, sort_order)
+SEED_TAGS_SQL = f"""
+INSERT INTO {CATEGORY_TAGS_TABLE} (name, sort_order)
 VALUES (:name, :sort_order)
 ON CONFLICT (name) DO NOTHING
 """
 
-LIST_TAGS_SQL = """
-SELECT name FROM addon_store_category_tags
+LIST_TAGS_SQL = f"""
+SELECT name FROM {CATEGORY_TAGS_TABLE}
 ORDER BY sort_order, created_at, name
 """
 
-ADD_TAG_SQL = """
-INSERT INTO addon_store_category_tags (name, sort_order)
+ADD_TAG_SQL = f"""
+INSERT INTO {CATEGORY_TAGS_TABLE} (name, sort_order)
 VALUES (
     :name,
     COALESCE(
-        (SELECT MAX(sort_order) FROM addon_store_category_tags
+        (SELECT MAX(sort_order) FROM {CATEGORY_TAGS_TABLE}
          WHERE sort_order < 900),
         0
     ) + 10
@@ -95,7 +91,7 @@ SELECT
     COALESCE(m.category, :default_category) AS category
 FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
-LEFT JOIN addon_store_categories m
+LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
 WHERE s.account_id = 'jcb_card'
 GROUP BY {STORE_NAME_EXPR}, m.category
@@ -110,15 +106,15 @@ SELECT
     COUNT(*) AS tx_count
 FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
-LEFT JOIN addon_store_categories m
+LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
 WHERE s.account_id = 'jcb_card'
 GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category
 ORDER BY month, category
 """
 
-UPSERT_SQL = """
-INSERT INTO addon_store_categories (store_name, category, updated_at)
+UPSERT_SQL = f"""
+INSERT INTO {STORE_CATEGORIES_TABLE} (store_name, category, updated_at)
 VALUES (:store_name, :category, now())
 ON CONFLICT (store_name) DO UPDATE
 SET category = EXCLUDED.category, updated_at = now()
@@ -134,9 +130,60 @@ class TagCreate(BaseModel):
     name: str
 
 
+# テーブル名は addon_app_<アドオン名>_<機能名> の形。
+# 旧名のテーブルがあれば中身ごと移す。
+RENAME_OLD_TABLES_SQL = [
+    """
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT FROM pg_tables
+                   WHERE tablename = 'addon_store_categories')
+           AND NOT EXISTS (SELECT FROM pg_tables
+                   WHERE tablename =
+                       'addon_app_category_mapping_store_categories') THEN
+            ALTER TABLE addon_store_categories
+                RENAME TO addon_app_category_mapping_store_categories;
+        END IF;
+    END $$
+    """,
+    """
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT FROM pg_tables
+                   WHERE tablename = 'addon_store_category_tags')
+           AND NOT EXISTS (SELECT FROM pg_tables
+                   WHERE tablename =
+                       'addon_app_category_mapping_category_tags') THEN
+            ALTER TABLE addon_store_category_tags
+                RENAME TO addon_app_category_mapping_category_tags;
+        END IF;
+    END $$
+    """,
+]
+
+
 async def _ensure_tables(session: AsyncSession) -> None:
-    for sql in CREATE_TABLES_SQL:
+    for sql in RENAME_OLD_TABLES_SQL:
         await session.execute(text(sql))
+    # 読み側アドオンには setup の仕組みがまだ無いため、初回アクセス時に作る。
+    await session.run_sync(
+        lambda sync_session: models.Base.metadata.create_all(
+            sync_session.bind,
+            tables=[
+                models.StoreCategory.__table__,
+                models.CategoryTag.__table__,
+            ],
+        )
+    )
+    # 旧形のテーブル（時刻列が片方だけ）へ、不足する時刻列を足す。
+    for table in (STORE_CATEGORIES_TABLE, CATEGORY_TAGS_TABLE):
+        for column in ("created_at", "updated_at"):
+            await session.execute(
+                text(
+                    f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS "
+                    f"{column} TIMESTAMPTZ NOT NULL DEFAULT now()"
+                )
+            )
     for name, sort_order in INITIAL_CATEGORIES:
         await session.execute(
             text(SEED_TAGS_SQL), {"name": name, "sort_order": sort_order}
