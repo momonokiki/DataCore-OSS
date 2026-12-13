@@ -2,6 +2,12 @@
 // 利用先の一覧を表示し、項目を選ぶと保存して月別集計を取り直す。
 // 認証は httpOnly Cookie で自動で付くため、JS はトークンを扱わない。
 
+// JSのエラーを画面にも出す（スマホではコンソールが見えないため）
+window.addEventListener("error", (e) => {
+  const el = document.getElementById("mapping-error");
+  if (el) el.textContent = `JSエラー: ${e.message}`;
+});
+
 let categories = [];
 let stores = [];
 
@@ -216,12 +222,15 @@ async function addTag() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  document.getElementById("add-tag-button").addEventListener("click", addTag);
-  document
-    .getElementById("new-tag-name")
-    .addEventListener("keydown", (e) => {
+  // 古いHTMLがキャッシュに残っていても一覧表示は止めない
+  const addTagButton = document.getElementById("add-tag-button");
+  const newTagName = document.getElementById("new-tag-name");
+  if (addTagButton) addTagButton.addEventListener("click", addTag);
+  if (newTagName) {
+    newTagName.addEventListener("keydown", (e) => {
       if (e.key === "Enter") addTag();
     });
+  }
   document
     .getElementById("only-other")
     .addEventListener("change", renderStores);
