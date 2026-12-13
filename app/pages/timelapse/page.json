@@ -1,7 +1,7 @@
 {
   "name": "timelapse",
   "title": "タイムラプス",
-  "menu_order": 10,
+  "menu_order": 20,
   "requires": [
     {
       "table": "addon_l3_gpx_stays"

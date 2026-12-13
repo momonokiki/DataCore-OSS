@@ -1,0 +1,10 @@
+{
+  "name": "upload",
+  "title": "アップロード",
+  "menu_order": 10,
+  "requires": [
+    {
+      "table": "l1_files"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+/* 管理ページ固有の配置 */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  color: var(--accent-strong);
+}
+
+.card p.muted {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.job {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.job-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.job-name {
+  font-weight: bold;
+}
+
+.job-row {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+  font-size: 14px;
+}
+
+.job-row .label {
+  width: 80px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.overdue {
+  color: var(--danger);
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.job-error {
+  color: var(--danger);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.job .run-button {
+  margin-top: 8px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.badge-ok {
+  background: var(--leaf-soft);
+  color: var(--leaf);
+}
+
+.badge-anomaly {
+  background: #fdf3e0;
+  color: #b07d2b;
+}
+
+.badge-failed {
+  background: #fde8e8;
+  color: var(--danger);
+}
+
+.badge-running {
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.badge-never {
+  background: #f0ecee;
+  color: var(--muted);
+}

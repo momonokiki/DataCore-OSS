@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理 | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="maintenance.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page">
+  <h1>管理</h1>
+
+  <section class="card">
+    <h2>周期ジョブの状態</h2>
+    <p class="muted">maintenance ジョブ（リンク確認など）の最終実行と次回予定です。次回予定を過ぎても最終実行が更新されない場合、確認自体が止まっている可能性があります。</p>
+    <div id="jobs"></div>
+    <p id="maintenance-message"></p>
+    <p id="maintenance-error" class="error"></p>
+    <button id="reload-button">更新</button>
+  </section>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="maintenance.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "maintenance",
+  "title": "管理",
+  "menu_order": 30,
+  "requires": [
+    {
+      "table": "maintenance_job_runs"
+    }
+  ]
+}
