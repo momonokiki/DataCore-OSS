@@ -39,7 +39,7 @@ CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__
 
 router = APIRouter(prefix="/api/v1/addon-app/category-mapping", tags=["addon_app_category_mapping"])
 
-# 初期状態は束の中の initial_state.json（その他のみ、対応は空）。
+# 初期状態は束の中の initial_state.json（収入・資金移動・その他、対応は空）。
 INITIAL_STATE_PATH = Path(__file__).resolve().parent / "initial_state.json"
 
 
@@ -180,7 +180,7 @@ async def _ensure_tables(session: AsyncSession) -> None:
                     f"{column} TIMESTAMPTZ NOT NULL DEFAULT now()"
                 )
             )
-    # 初期状態（initial_state.json、その他のみ）の投入はタグが空の
+    # 初期状態（initial_state.json、収入・資金移動・その他）の投入はタグが空の
     # ときだけ。版の復元で初期状態へ戻した後に、再投入で戻らない
     # ようにする。
     existing = await session.execute(
@@ -302,7 +302,7 @@ async def monthly_totals(
 # 変更はテーブルへ即時書き込む。「保存」は対応表2テーブルの内容を
 # JSON化してL1へ版として入れること。未保存とは、テーブルの内容が
 # 最後の版（版が無ければ初期状態）と違う状態を指す。フラグは持たない。
-# 初期状態は束の中の initial_state.json（その他のみ、対応は空）。
+# 初期状態は束の中の initial_state.json（収入・資金移動・その他、対応は空）。
 # ---------------------------------------------------------------------------
 
 VERSION_FILENAME_PREFIX = "category_mapping_"

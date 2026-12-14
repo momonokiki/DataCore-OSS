@@ -278,7 +278,7 @@ function renderVersionStatus(status) {
     });
     const initial = document.createElement("option");
     initial.value = "initial";
-    initial.textContent = "初期状態（その他のみ）";
+    initial.textContent = "初期状態（収入・資金移動・その他）";
     select.appendChild(initial);
   }
 }
