@@ -12,9 +12,7 @@ JCB・ゆうちょ明細の利用先名（括弧以降の注記を除いたも�
 結果は保存しない。
 """
 
-import importlib.util
 import logging
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
@@ -26,14 +24,9 @@ from app.infrastructure.db.session import get_db_session
 
 logger = logging.getLogger("datacore.pages.category_mapping")
 
-# テーブル定義は同じ束の models.py が正。api.py は loader から
-# 単体ファイルとして読み込まれるため、相対 import ではなくパスで読む。
-_models_spec = importlib.util.spec_from_file_location(
-    "datacore_page_category_mapping_models",
-    Path(__file__).resolve().parent / "models.py",
-)
-models = importlib.util.module_from_spec(_models_spec)
-_models_spec.loader.exec_module(models)
+# テーブル定義は同じ束の models.py が正。initializer のテーブル作成と
+# 同じモジュール実体を共有するため、通常の import で読む。
+from app.pages.category_mapping import models
 
 STORE_CATEGORIES_TABLE = models.StoreCategory.__tablename__
 CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__

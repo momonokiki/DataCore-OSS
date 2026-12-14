@@ -131,6 +131,23 @@ def run_database_initializer(session: Session) -> None:
             )
             raise
 
+    # 1.5 読み側アドオン（ページ）のモデルロード
+    # 必須ページ＋ENABLED_PAGE_ADDONS のうち models.py を持つもの。
+    from app.pages.loader import enabled_page_addons
+
+    for page_name in sorted(enabled_page_addons()):
+        module_path = f"app.pages.{page_name}.models"
+        try:
+            importlib.import_module(module_path)
+            print(
+                f"-> ページアドオンモデルをロードしました: {page_name}"
+            )
+        except ModuleNotFoundError as e:
+            if e.name != module_path:
+                raise
+            # models.py を持たないページ（DBを持たない）は対象外
+            continue
+
     # 2. テーブルの自動作成
     Base.metadata.create_all(bind=sync_engine)
 

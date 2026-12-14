@@ -26,6 +26,7 @@ ADDONS_DIR = (
     Path(__file__).resolve().parent.parent
     / "app" / "layers" / "l3_structured" / "addons"
 )
+PAGES_DIR = Path(__file__).resolve().parent.parent / "app" / "pages"
 ADDON_TABLE_PREFIX = "addon_"
 NEEDS_PATH_RE = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\[\])?(\.[A-Za-z_][A-Za-z0-9_]*(\[\])?)*$"
@@ -58,6 +59,28 @@ def load_declarations() -> tuple[dict[str, dict], dict[str, str]]:
             errors[addon_dir.name] = problem
             continue
         declarations[addon_dir.name] = decl
+
+    # 読み側アドオン（ページ）の宣言も同じ語彙で読む。
+    # produces を持たないページは空リストとして扱う。
+    if PAGES_DIR.is_dir():
+        for page_dir in sorted(PAGES_DIR.iterdir()):
+            if not page_dir.is_dir():
+                continue
+            path = page_dir / "page.json"
+            if not path.is_file():
+                continue
+            try:
+                decl = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                errors[page_dir.name] = f"page.json を読めません: {e}"
+                continue
+            if isinstance(decl, dict):
+                decl.setdefault("produces", [])
+            problem = validate_shape(page_dir.name, decl)
+            if problem:
+                errors[page_dir.name] = problem
+                continue
+            declarations[page_dir.name] = decl
     return declarations, errors
 
 
@@ -279,7 +302,14 @@ def check_tables(
 def enabled_addons() -> list[str]:
     from app.core.config import settings
 
-    return [n.strip() for n in settings.ENABLED_L3_ADDONS.split(",") if n.strip()]
+    enabled = [
+        n.strip() for n in settings.ENABLED_L3_ADDONS.split(",") if n.strip()
+    ]
+    enabled += [n.strip() for n in settings.CORE_PAGE_ADDONS.split(",") if n.strip()]
+    enabled += [
+        n.strip() for n in settings.ENABLED_PAGE_ADDONS.split(",") if n.strip()
+    ]
+    return list(dict.fromkeys(enabled))
 
 
 def fetch_existing_tables() -> set[str]:

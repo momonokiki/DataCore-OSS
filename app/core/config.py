@@ -43,6 +43,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
     ENABLED_L3_ADDONS:str = ""
+    # 必要最低限のページ。env に書かなくても常時有効。
+    CORE_PAGE_ADDONS:str = "upload,maintenance"
+    # 読み側アドオン（ページ）の追加有効化。
+    ENABLED_PAGE_ADDONS:str = ""
 
     @property
     def tz_info(self) -> ZoneInfo:

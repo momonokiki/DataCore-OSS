@@ -282,6 +282,51 @@ cmd_env() {
     set_env ENABLED_L3_ADDONS "$addons_str"
 
     echo "-> 設定された L3 アドオン: [ ${addons_str:-なし} ]"
+
+    # 読み側アドオン（ページ）の有効化
+    # upload と maintenance は必須ページとして常時有効なので選択対象外。
+    echo "----------------------------------------"
+    echo "読み側アドオン（ページ）の有効化設定"
+    echo "----------------------------------------"
+
+    local pages_dir="app/pages"
+    local pages_str=""
+    local page_path
+    local page_name
+
+    if [ -d "$pages_dir" ]; then
+        for page_path in "$pages_dir"/*/; do
+            [ -d "$page_path" ] || continue
+            [ -f "$page_path/page.json" ] || continue
+
+            page_name=$(basename "$page_path")
+
+            if ! [[ "$page_name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                continue
+            fi
+
+            if [ "$page_name" = "upload" ] || [ "$page_name" = "maintenance" ]; then
+                continue
+            fi
+
+            if is_interactive; then
+                read -r -p "ページアドオン '$page_name' を有効化しますか？ (y/N): " choice
+
+                if [[ "$choice" =~ ^[Yy]$ ]]; then
+                    pages_str="${pages_str:+$pages_str,}$page_name"
+                fi
+            else
+                echo "エラー: ページアドオンの有効化には対話端末が必要です。" >&2
+                exit 1
+            fi
+        done
+    else
+        echo "-> 注意: $pages_dir が見つかりません。"
+    fi
+
+    set_env ENABLED_PAGE_ADDONS "$pages_str"
+
+    echo "-> 設定されたページアドオン: [ ${pages_str:-なし} ] (upload, maintenance は常時有効)"
     echo "=== [env] 完了 ==="
 }
 
