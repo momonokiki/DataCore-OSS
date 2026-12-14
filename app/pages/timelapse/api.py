@@ -17,7 +17,7 @@ from app.infrastructure.db.session import get_db_session
 
 logger = logging.getLogger("datacore.pages.timelapse")
 
-router = APIRouter(prefix="/api/v1/timelapse", tags=["timelapse"])
+router = APIRouter(prefix="/api/v1/addon-app/timelapse", tags=["addon_app_timelapse"])
 
 PAYMENTS_SQL_PATH = Path(__file__).resolve().parent / "payments.sql"
 

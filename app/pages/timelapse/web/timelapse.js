@@ -1,7 +1,7 @@
 "use strict";
 
 // タイムラプス表示。
-// データは /api/v1/timelapse/data から JSON で1回取得し、
+// データは /api/v1/addon-app/timelapse/data から JSON で1回取得し、
 // 再生の計算と描画はブラウザの中で行う。データはメモリ上だけに保持する。
 
 const cv = document.getElementById("cv");
@@ -30,7 +30,7 @@ function fmt(sec) {
 
 async function loadData() {
   // apiFetch は common.js の共通処理。未ログインならログイン画面へ飛ぶ。
-  const res = await apiFetch("/api/v1/timelapse/data");
+  const res = await apiFetch("/api/v1/addon-app/timelapse/data");
   if (!res.ok) {
     messageEl.textContent = "データの取得に失敗しました (HTTP " + res.status + ")。";
     return null;
