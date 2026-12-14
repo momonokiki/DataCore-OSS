@@ -9,5 +9,9 @@
     {
       "table": "addon_l3_kakeibo_statements"
     }
+  ],
+  "produces": [
+    "addon_app_category_mapping_store_categories",
+    "addon_app_category_mapping_category_tags"
   ]
 }
