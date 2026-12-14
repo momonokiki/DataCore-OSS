@@ -166,9 +166,12 @@ async def _ensure_tables(session: AsyncSession) -> None:
     for sql in RENAME_OLD_TABLES_SQL:
         await session.execute(text(sql))
     # 読み側アドオンには setup の仕組みがまだ無いため、初回アクセス時に作る。
-    await session.run_sync(
-        lambda sync_session: models.Base.metadata.create_all(
-            sync_session.bind,
+    # リネームと同じコネクションで実行し、同一トランザクションに閉じる。
+    # エンジン経由の別コネクションだと、未コミットのリネームと待ち合う。
+    connection = await session.connection()
+    await connection.run_sync(
+        lambda sync_connection: models.Base.metadata.create_all(
+            sync_connection,
             tables=[
                 models.StoreCategory.__table__,
                 models.CategoryTag.__table__,
