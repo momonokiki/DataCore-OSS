@@ -1,5 +1,7 @@
 import uuid
-from sqlalchemy import select
+from decimal import Decimal
+
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.db.models.l3_tools import L3Tool
 from app.layers.l3_structured.addons.finunce_parser.models import AccountStatement, StatementTransaction
@@ -60,6 +62,35 @@ async def parse_financial_csv(
 
         # 3. 確定的なCSVパースの実行
         parsed_data = parser.parse(file_bytes)
+
+        # 3.5 ゆうちょは入出金明細ＩＤ (tx_id) で一意に判定できるため、
+        # 期間が重なるCSVを取り込んでも行が重複しないよう既存分を除く。
+        if parsed_data.account_id == "yucho_bank":
+            async with session.begin():
+                rows = await session.execute(
+                    text(
+                        """
+                        SELECT t.raw_row->>'tx_id'
+                        FROM addon_l3_kakeibo_transactions t
+                        JOIN addon_l3_kakeibo_statements s
+                            ON s.id = t.statement_id
+                        WHERE s.account_id = 'yucho_bank'
+                          AND t.raw_row->>'tx_id' IS NOT NULL
+                        """
+                    )
+                )
+                existing_tx_ids = {row[0] for row in rows}
+
+            kept = [
+                tx for tx in parsed_data.transactions
+                if tx.raw_row.get("tx_id") not in existing_tx_ids
+            ]
+            if len(kept) != len(parsed_data.transactions):
+                parsed_data.transactions = kept
+                parsed_data.total_records = len(kept)
+                parsed_data.total_amount = sum(
+                    (tx.amount for tx in kept), Decimal("0")
+                )
 
         # 4. 同一トランザクション内でのリレーショナルデータの一括永続化 (トランザクション2)
         async with session.begin():
