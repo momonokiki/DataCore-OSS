@@ -1,0 +1,65 @@
+/* 項目の対応表ページ固有の配置 */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  color: var(--muted);
+  font-weight: normal;
+  font-size: 13px;
+}
+
+td.amount,
+th.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tr.other-row td.store-name {
+  color: var(--muted);
+}
+
+select.category-select {
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+.filter-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filter-label > span {
+  display: inline;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.add-tag {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.add-tag input {
+  flex: 1;
+  max-width: 240px;
+}

@@ -1,7 +1,9 @@
 """読み側アドオン（UI アドオン）の機構。
 
-app/pages/ 直下のフォルダを走査し、page.json（宣言）を持つものを
-ページアドオンとして登録する。
+app/pages/ 直下のフォルダを走査し、page.json（宣言）を持ち、
+有効化されているものをページアドオンとして登録する。
+有効化は必須ページ（config の CORE_PAGE_ADDONS、既定値つき）と
+env の ENABLED_PAGE_ADDONS（追加分）で決まる。
 
     app/pages/<name>/
       page.json    宣言（名前、表示名、メニュー順、読むテーブル）
@@ -27,11 +29,20 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.auth import get_current_user_id
+from app.core.config import settings
 
 logger = logging.getLogger("datacore.pages")
 
 PAGES_DIR = Path(__file__).resolve().parent
 COMMON_WEB_DIR = PAGES_DIR.parent / "web"
+
+def enabled_page_addons() -> set[str]:
+    """有効なページアドオン名の集合。必須ページ＋env の追加分。
+
+    必須ページは config の CORE_PAGE_ADDONS（既定値つき）で決まる。
+    """
+    names = settings.CORE_PAGE_ADDONS.split(",") + settings.ENABLED_PAGE_ADDONS.split(",")
+    return {name.strip() for name in names if name.strip()}
 
 
 def discover_page_addons() -> list[dict]:
@@ -49,6 +60,8 @@ def discover_page_addons() -> list[dict]:
             continue
         declaration["_dir"] = child
         addons.append(declaration)
+    enabled = enabled_page_addons()
+    addons = [d for d in addons if d["name"] in enabled]
     addons.sort(key=lambda d: (d.get("menu_order", 100), d["name"]))
     return addons
 

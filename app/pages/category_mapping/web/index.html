@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>項目の対応表 | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="mapping.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page">
+  <h1>項目の対応表</h1>
+
+  <section class="card">
+    <h2>月ごとの使用額（項目別）</h2>
+    <p class="muted">JCB・ゆうちょ明細を対応表で振り分けた集計です。分類を変えるとここも変わります。「収入」と「資金移動」は合計に含みません。</p>
+    <div class="table-wrap">
+      <table id="monthly-table"></table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>保存と版</h2>
+    <p id="version-status" class="muted"></p>
+    <div class="add-tag">
+      <button id="save-button">保存する</button>
+      <button id="discard-button">保存しない（最後の版へ戻す）</button>
+    </div>
+    <div class="add-tag">
+      <select id="version-select"></select>
+      <button id="restore-button">この版へ戻す</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>利用先の分類</h2>
+    <p class="muted">明細の利用先名（括弧以降の注記を除いたもの）を項目に振り分けます。選ぶとその場で保存されます。</p>
+    <p id="progress" class="muted"></p>
+    <div class="add-tag">
+      <input type="text" id="new-tag-name" placeholder="新しい項目名">
+      <button id="add-tag-button">項目を追加</button>
+    </div>
+    <label class="filter-label">
+      <input type="checkbox" id="only-other">
+      <span>「その他」だけ表示</span>
+    </label>
+    <div class="table-wrap">
+      <table id="stores-table"></table>
+    </div>
+    <p id="mapping-message"></p>
+    <p id="mapping-error" class="error"></p>
+  </section>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="mapping.js"></script>
+</body>
+</html>
