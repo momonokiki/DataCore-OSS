@@ -50,7 +50,8 @@ function renderMonthly(rows) {
     let total = 0;
     categories.forEach((category) => {
       const value = byMonthCategory.get(`${month}|${category}`) || 0;
-      total += value;
+      // 収入と資金移動は支出ではないため合計に含めない
+      if (category !== "収入" && category !== "資金移動") total += value;
       const td = document.createElement("td");
       td.className = "amount";
       td.textContent = value ? formatYen(value) : "―";
@@ -128,10 +129,16 @@ function renderStores() {
     });
   table.appendChild(tbody);
 
-  const totalAmount = stores.reduce((sum, s) => sum + s.total_amount, 0);
-  const classifiedAmount = stores
+  const spendingStores = stores.filter(
+    (s) => s.category !== "収入" && s.category !== "資金移動"
+  );
+  const totalAmount = spendingStores.reduce(
+    (sum, s) => sum + Math.abs(s.total_amount),
+    0
+  );
+  const classifiedAmount = spendingStores
     .filter((s) => s.category !== "その他")
-    .reduce((sum, s) => sum + s.total_amount, 0);
+    .reduce((sum, s) => sum + Math.abs(s.total_amount), 0);
   const ratio = totalAmount
     ? Math.round((classifiedAmount / totalAmount) * 100)
     : 0;

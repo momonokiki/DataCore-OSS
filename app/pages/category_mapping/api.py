@@ -1,6 +1,6 @@
 """項目の対応表（店名→項目）の作業用 API。
 
-JCB 明細の利用先名（括弧以降の注記を除いたもの）を一覧し、
+JCB・ゆうちょ明細の利用先名（括弧以降の注記を除いたもの）を一覧し、
 項目への分類を models.py の StoreCategory テーブルへ保存する。
 分類は本人の判断の記録であり、明細そのものは書き換えない。
 未分類の利用先は「その他」として扱う。
@@ -48,6 +48,9 @@ INITIAL_CATEGORIES = [
     ("外食", 30),
     ("コンビニ", 40),
     ("クリエイトSD", 50),
+    # 収入と資金移動は支出ではないため、月別集計の合計には含めない。
+    ("収入", 800),
+    ("資金移動", 810),
     ("その他", 900),
 ]
 DEFAULT_CATEGORY = "その他"
@@ -93,7 +96,7 @@ FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
-WHERE s.account_id = 'jcb_card'
+WHERE s.account_id IN ('jcb_card', 'yucho_bank')
 GROUP BY {STORE_NAME_EXPR}, m.category
 ORDER BY tx_count DESC, total_amount DESC
 """
@@ -108,7 +111,7 @@ FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
-WHERE s.account_id = 'jcb_card'
+WHERE s.account_id IN ('jcb_card', 'yucho_bank')
 GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category
 ORDER BY month, category
 """
