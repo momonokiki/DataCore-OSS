@@ -39,19 +39,10 @@ CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__
 
 router = APIRouter(prefix="/api/v1/addon-app/category-mapping", tags=["addon_app_category_mapping"])
 
-# 初期の項目。並び順つきでタグテーブルへ投入する。
-# 「その他」は未分類の受け皿なので、追加した項目より後ろに置く。
-INITIAL_CATEGORIES = [
-    ("食品", 10),
-    ("日用品", 20),
-    ("外食", 30),
-    ("コンビニ", 40),
-    ("クリエイトSD", 50),
-    # 収入と資金移動は支出ではないため、月別集計の合計には含めない。
-    ("収入", 800),
-    ("資金移動", 810),
-    ("その他", 900),
-]
+# 初期状態は束の中の initial_state.json（その他のみ、対応は空）。
+INITIAL_STATE_PATH = Path(__file__).resolve().parent / "initial_state.json"
+
+
 DEFAULT_CATEGORY = "その他"
 
 
@@ -189,15 +180,17 @@ async def _ensure_tables(session: AsyncSession) -> None:
                     f"{column} TIMESTAMPTZ NOT NULL DEFAULT now()"
                 )
             )
-    # 初期項目の投入はタグが空のときだけ。版の復元で初期状態
-    # （その他のみ）へ戻した後に、再投入で戻らないようにする。
+    # 初期状態（initial_state.json、その他のみ）の投入はタグが空の
+    # ときだけ。版の復元で初期状態へ戻した後に、再投入で戻らない
+    # ようにする。
     existing = await session.execute(
         text(f"SELECT COUNT(*) FROM {CATEGORY_TAGS_TABLE}")
     )
     if existing.scalar_one() == 0:
-        for name, sort_order in INITIAL_CATEGORIES:
+        for tag in _initial_state()["tags"]:
             await session.execute(
-                text(SEED_TAGS_SQL), {"name": name, "sort_order": sort_order}
+                text(SEED_TAGS_SQL),
+                {"name": tag["name"], "sort_order": tag["sort_order"]},
             )
     await session.commit()
 
@@ -312,7 +305,6 @@ async def monthly_totals(
 # 初期状態は束の中の initial_state.json（その他のみ、対応は空）。
 # ---------------------------------------------------------------------------
 
-INITIAL_STATE_PATH = Path(__file__).resolve().parent / "initial_state.json"
 VERSION_FILENAME_PREFIX = "category_mapping_"
 JST = timezone(timedelta(hours=9))
 
