@@ -140,7 +140,7 @@ function renderStores() {
 }
 
 async function loadMonthly() {
-  const res = await apiFetch("/api/v1/category-mapping/monthly");
+  const res = await apiFetch("/api/v1/addon-app/category-mapping/monthly");
   if (!res.ok) throw new Error(`月別集計の取得に失敗しました (Status ${res.status})`);
   const data = await res.json();
   categories = data.categories;
@@ -148,7 +148,7 @@ async function loadMonthly() {
 }
 
 async function loadStores() {
-  const res = await apiFetch("/api/v1/category-mapping/stores");
+  const res = await apiFetch("/api/v1/addon-app/category-mapping/stores");
   if (!res.ok) throw new Error(`利用先一覧の取得に失敗しました (Status ${res.status})`);
   const data = await res.json();
   categories = data.categories;
@@ -161,7 +161,7 @@ async function updateCategory(store, category, select) {
   showError("");
   select.disabled = true;
   try {
-    const res = await apiFetch("/api/v1/category-mapping/stores/category", {
+    const res = await apiFetch("/api/v1/addon-app/category-mapping/stores/category", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ store_name: store.store_name, category }),
@@ -195,7 +195,7 @@ async function addTag() {
   showError("");
   button.disabled = true;
   try {
-    const res = await apiFetch("/api/v1/category-mapping/categories", {
+    const res = await apiFetch("/api/v1/addon-app/category-mapping/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),

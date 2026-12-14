@@ -38,7 +38,7 @@ _models_spec.loader.exec_module(models)
 STORE_CATEGORIES_TABLE = models.StoreCategory.__tablename__
 CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__
 
-router = APIRouter(prefix="/api/v1/category-mapping", tags=["category_mapping"])
+router = APIRouter(prefix="/api/v1/addon-app/category-mapping", tags=["addon_app_category_mapping"])
 
 # 初期の項目。並び順つきでタグテーブルへ投入する。
 # 「その他」は未分類の受け皿なので、追加した項目より後ろに置く。
