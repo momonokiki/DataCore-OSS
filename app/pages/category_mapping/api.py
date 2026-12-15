@@ -124,7 +124,7 @@ LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
 {RULE_MATCH_JOIN.format(store_expr=STORE_NAME_EXPR)}
 WHERE s.account_id IN ('jcb_card', 'yucho_bank')
-GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category, r.category
+GROUP BY DATE_TRUNC('month', t.transaction_date)::date, COALESCE(m.category, r.category, :default_category)
 ORDER BY month, category
 """
 
@@ -405,6 +405,10 @@ async def _list_versions(session: AsyncSession, user_id: str) -> list[dict]:
             continue
         if state.get("kind") != "category_mapping":
             continue
+        # 古い版に無いキーは空で補い、未保存判定を狂わせない。
+        state.setdefault("tags", [])
+        state.setdefault("stores", [])
+        state.setdefault("rules", [])
         versions.append(
             {
                 "version_id": row.file_hash,

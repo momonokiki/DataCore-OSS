@@ -152,6 +152,7 @@ async function loadMonthly() {
   const data = await res.json();
   categories = data.categories;
   renderMonthly(data.rows);
+  if (typeof renderRules === "function") renderRules();
 }
 
 async function loadStores() {
@@ -161,6 +162,7 @@ async function loadStores() {
   categories = data.categories;
   stores = data.stores;
   renderStores();
+  if (typeof renderRules === "function") renderRules();
 }
 
 async function updateCategory(store, category, select) {
