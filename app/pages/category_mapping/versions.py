@@ -27,10 +27,8 @@ from app.pages.category_mapping.common import (
 
 logger = logging.getLogger("datacore.pages.category_mapping")
 
-router = APIRouter(
-    prefix="/api/v1/addon-app/category-mapping",
-    tags=["addon_app_category_mapping"],
-)
+# prefix は取り込む側（api.py）の router が持つ。ここで付けると二重になる。
+router = APIRouter(tags=["addon_app_category_mapping"])
 
 # ---------------------------------------------------------------------------
 # 版の保存（L1）と復元
