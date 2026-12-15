@@ -28,3 +28,17 @@ class CategoryTag(Base, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="100"
     )
+
+
+class StoreRule(Base, TimestampMixin):
+    """利用先名のパターン→項目のルール。
+
+    パターン中の * は任意の文字列に一致する（ワイルドカード）。
+    手で分類した対応表が優先され、ルール同士では * を除いた
+    文字数が長い方が優先される。
+    """
+
+    __tablename__ = "addon_app_category_mapping_store_rules"
+
+    pattern: Mapped[str] = mapped_column(String(512), primary_key=True)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)

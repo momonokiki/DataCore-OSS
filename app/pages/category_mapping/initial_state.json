@@ -1,1 +1,1 @@
-{"kind": "category_mapping", "tags": [{"name": "収入", "sort_order": 800}, {"name": "資金移動", "sort_order": 810}, {"name": "その他", "sort_order": 900}], "stores": []}
+{"kind": "category_mapping", "tags": [{"name": "収入", "sort_order": 800}, {"name": "資金移動", "sort_order": 810}, {"name": "その他", "sort_order": 900}], "stores": [], "rules": []}

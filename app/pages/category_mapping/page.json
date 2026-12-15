@@ -12,6 +12,7 @@
   ],
   "produces": [
     "addon_app_category_mapping_store_categories",
-    "addon_app_category_mapping_category_tags"
+    "addon_app_category_mapping_category_tags",
+    "addon_app_category_mapping_store_rules"
   ]
 }
