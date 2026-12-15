@@ -434,7 +434,7 @@ function renderRules() {
   table.appendChild(tbody);
 
   const select = document.getElementById("rule-category");
-  if (select) {
+  if (select && categories.length > 0) {
     const current = select.value;
     select.replaceChildren();
     categories.forEach((category) => {
