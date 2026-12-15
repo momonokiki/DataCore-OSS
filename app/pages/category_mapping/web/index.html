@@ -41,6 +41,19 @@
   </section>
 
   <section class="card">
+    <h2>文字列ルール</h2>
+    <p class="muted">利用先名のパターンで項目を決めます。* は任意の文字列です（例: *クリエイト*）。手で分類した利用先が優先されます。</p>
+    <div class="add-tag">
+      <input type="text" id="rule-pattern" placeholder="パターン（例: *クリエイト*）">
+      <select id="rule-category"></select>
+      <button id="add-rule-button">ルールを追加</button>
+    </div>
+    <div class="table-wrap">
+      <table id="rules-table"></table>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>利用先の分類</h2>
     <p class="muted">明細の利用先名（括弧以降の注記を除いたもの）を項目に振り分けます。選ぶとその場で保存されます。</p>
     <p id="progress" class="muted"></p>

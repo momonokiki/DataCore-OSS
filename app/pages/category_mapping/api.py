@@ -36,6 +36,7 @@ from app.pages.category_mapping import models
 
 STORE_CATEGORIES_TABLE = models.StoreCategory.__tablename__
 CATEGORY_TAGS_TABLE = models.CategoryTag.__tablename__
+STORE_RULES_TABLE = models.StoreRule.__tablename__
 
 router = APIRouter(prefix="/api/v1/addon-app/category-mapping", tags=["addon_app_category_mapping"])
 
@@ -74,6 +75,24 @@ RETURNING name
 # 利用先名は括弧以降（支払い方法などの注記）を除いて集計する。
 STORE_NAME_EXPR = "TRIM(SPLIT_PART(SPLIT_PART(t.description, '(', 1), '（', 1))"
 
+# パターン中の * を任意の文字列として扱う。% と _ は文字として逃がす。
+RULE_MATCH_JOIN = f"""
+LEFT JOIN LATERAL (
+    SELECT category
+    FROM {STORE_RULES_TABLE}
+    WHERE {{store_expr}} LIKE
+        REPLACE(
+            REPLACE(
+                REPLACE(REPLACE(pattern, '\\', '\\\\'), '%', '\\%'),
+                '_', '\\_'
+            ),
+            '*', '%'
+        ) ESCAPE '\\'
+    ORDER BY LENGTH(REPLACE(pattern, '*', '')) DESC, pattern
+    LIMIT 1
+) r ON true
+"""
+
 STORES_SQL = f"""
 SELECT
     {STORE_NAME_EXPR} AS store_name,
@@ -81,28 +100,31 @@ SELECT
     SUM(t.amount) AS total_amount,
     MIN(t.transaction_date) AS first_date,
     MAX(t.transaction_date) AS last_date,
-    COALESCE(m.category, :default_category) AS category
+    COALESCE(m.category, r.category, :default_category) AS category,
+    (m.category IS NULL AND r.category IS NOT NULL) AS by_rule
 FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
+{RULE_MATCH_JOIN.format(store_expr=STORE_NAME_EXPR)}
 WHERE s.account_id IN ('jcb_card', 'yucho_bank')
-GROUP BY {STORE_NAME_EXPR}, m.category
+GROUP BY {STORE_NAME_EXPR}, m.category, r.category
 ORDER BY tx_count DESC, total_amount DESC
 """
 
 MONTHLY_SQL = f"""
 SELECT
     DATE_TRUNC('month', t.transaction_date)::date AS month,
-    COALESCE(m.category, :default_category) AS category,
+    COALESCE(m.category, r.category, :default_category) AS category,
     SUM(t.amount) AS total_amount,
     COUNT(*) AS tx_count
 FROM addon_l3_kakeibo_transactions t
 JOIN addon_l3_kakeibo_statements s ON s.id = t.statement_id
 LEFT JOIN {STORE_CATEGORIES_TABLE} m
     ON m.store_name = {STORE_NAME_EXPR}
+{RULE_MATCH_JOIN.format(store_expr=STORE_NAME_EXPR)}
 WHERE s.account_id IN ('jcb_card', 'yucho_bank')
-GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category
+GROUP BY DATE_TRUNC('month', t.transaction_date)::date, m.category, r.category
 ORDER BY month, category
 """
 
@@ -168,11 +190,12 @@ async def _ensure_tables(session: AsyncSession) -> None:
             tables=[
                 models.StoreCategory.__table__,
                 models.CategoryTag.__table__,
+                models.StoreRule.__table__,
             ],
         )
     )
     # 旧形のテーブル（時刻列が片方だけ）へ、不足する時刻列を足す。
-    for table in (STORE_CATEGORIES_TABLE, CATEGORY_TAGS_TABLE):
+    for table in (STORE_CATEGORIES_TABLE, CATEGORY_TAGS_TABLE, STORE_RULES_TABLE):
         for column in ("created_at", "updated_at"):
             await session.execute(
                 text(
@@ -220,6 +243,7 @@ async def list_stores(
             "first_date": row.first_date.isoformat(),
             "last_date": row.last_date.isoformat(),
             "category": row.category,
+            "by_rule": row.by_rule,
         }
         for row in result
     ]
@@ -330,6 +354,12 @@ async def _current_state(session: AsyncSession) -> dict:
             "ORDER BY store_name"
         )
     )
+    rules = await session.execute(
+        text(
+            f"SELECT pattern, category FROM {STORE_RULES_TABLE} "
+            "ORDER BY pattern"
+        )
+    )
     return {
         "kind": "category_mapping",
         "tags": [
@@ -338,6 +368,10 @@ async def _current_state(session: AsyncSession) -> dict:
         "stores": [
             {"store_name": row.store_name, "category": row.category}
             for row in stores
+        ],
+        "rules": [
+            {"pattern": row.pattern, "category": row.category}
+            for row in rules
         ],
     }
 
@@ -386,6 +420,7 @@ async def _apply_state(session: AsyncSession, state: dict) -> None:
     """テーブルの内容を指定した状態で置き換える。"""
     await session.execute(text(f"DELETE FROM {STORE_CATEGORIES_TABLE}"))
     await session.execute(text(f"DELETE FROM {CATEGORY_TAGS_TABLE}"))
+    await session.execute(text(f"DELETE FROM {STORE_RULES_TABLE}"))
     for tag in state.get("tags", []):
         await session.execute(
             text(SEED_TAGS_SQL),
@@ -395,6 +430,11 @@ async def _apply_state(session: AsyncSession, state: dict) -> None:
         await session.execute(
             text(UPSERT_SQL),
             {"store_name": store["store_name"], "category": store["category"]},
+        )
+    for rule in state.get("rules", []):
+        await session.execute(
+            text(UPSERT_RULE_SQL),
+            {"pattern": rule["pattern"], "category": rule["category"]},
         )
     await session.commit()
 
@@ -490,3 +530,84 @@ async def discard_changes(
     state = versions[-1]["state"] if versions else _initial_state()
     await _apply_state(session, state)
     return await _version_status(session, user_id)
+
+
+# ---------------------------------------------------------------------------
+# 文字列ルール（* は任意の文字列）
+# ---------------------------------------------------------------------------
+
+UPSERT_RULE_SQL = f"""
+INSERT INTO {STORE_RULES_TABLE} (pattern, category, updated_at)
+VALUES (:pattern, :category, now())
+ON CONFLICT (pattern) DO UPDATE
+SET category = EXCLUDED.category, updated_at = now()
+"""
+
+
+class RuleCreate(BaseModel):
+    pattern: str
+    category: str
+
+
+class RuleDelete(BaseModel):
+    pattern: str
+
+
+async def _list_rules(session: AsyncSession) -> list[dict]:
+    result = await session.execute(
+        text(
+            f"SELECT pattern, category FROM {STORE_RULES_TABLE} "
+            "ORDER BY pattern"
+        )
+    )
+    return [
+        {"pattern": row.pattern, "category": row.category} for row in result
+    ]
+
+
+@router.get("/rules")
+async def list_rules(
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    await _ensure_tables(session)
+    response.headers["Cache-Control"] = "private, no-cache"
+    return {"rules": await _list_rules(session)}
+
+
+@router.post("/rules")
+async def upsert_rule(
+    body: RuleCreate,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    pattern = body.pattern.strip()
+    if not pattern:
+        raise HTTPException(status_code=400, detail="パターンが空です")
+    await _ensure_tables(session)
+    categories = await _list_categories(session)
+    if body.category not in categories:
+        raise HTTPException(status_code=400, detail="未知の項目です")
+    await session.execute(
+        text(UPSERT_RULE_SQL),
+        {"pattern": pattern, "category": body.category},
+    )
+    await session.commit()
+    logger.info("ルールを保存しました: %s -> %s", pattern, body.category)
+    return {"rules": await _list_rules(session)}
+
+
+@router.post("/rules/delete")
+async def delete_rule(
+    body: RuleDelete,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    await _ensure_tables(session)
+    await session.execute(
+        text(f"DELETE FROM {STORE_RULES_TABLE} WHERE pattern = :pattern"),
+        {"pattern": body.pattern},
+    )
+    await session.commit()
+    return {"rules": await _list_rules(session)}
