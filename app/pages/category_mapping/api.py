@@ -332,3 +332,47 @@ async def delete_category(
     await session.commit()
     logger.info("項目を削除しました: %s", name)
     return {"categories": await _list_categories(session)}
+
+
+class TagMove(BaseModel):
+    name: str
+    direction: str  # "up" または "down"
+
+
+@router.post("/categories/move")
+async def move_category(
+    body: TagMove,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """項目の並び順を1つ入れ替える。"""
+    if body.direction not in ("up", "down"):
+        raise HTTPException(status_code=400, detail="direction は up か down")
+    await _ensure_tables(session)
+    result = await session.execute(
+        text(
+            f"SELECT name, sort_order FROM {CATEGORY_TAGS_TABLE} "
+            "ORDER BY sort_order, created_at, name"
+        )
+    )
+    rows = [(row.name, row.sort_order) for row in result]
+    names = [name for name, _ in rows]
+    if body.name not in names:
+        raise HTTPException(status_code=404, detail="項目が見つかりません")
+    index = names.index(body.name)
+    other = index - 1 if body.direction == "up" else index + 1
+    if other < 0 or other >= len(rows):
+        return {"categories": names}
+    # sort_order が同じ値でも入れ替わるよう、並び全体へ振り直す。
+    rows[index], rows[other] = rows[other], rows[index]
+    for position, (name, _) in enumerate(rows):
+        await session.execute(
+            text(
+                f"UPDATE {CATEGORY_TAGS_TABLE} SET sort_order = :sort_order "
+                "WHERE name = :name"
+            ),
+            {"sort_order": (position + 1) * 10, "name": name},
+        )
+    await session.commit()
+    logger.info("項目の並びを入れ替えました: %s %s", body.name, body.direction)
+    return {"categories": [name for name, _ in rows]}

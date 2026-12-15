@@ -154,6 +154,7 @@ async function loadMonthly() {
   renderMonthly(data.rows);
   if (typeof renderRules === "function") renderRules();
   if (typeof renderDeleteTagSelect === "function") renderDeleteTagSelect();
+  if (typeof renderMoveTagSelect === "function") renderMoveTagSelect();
 }
 
 async function loadStores() {
@@ -165,6 +166,7 @@ async function loadStores() {
   renderStores();
   if (typeof renderRules === "function") renderRules();
   if (typeof renderDeleteTagSelect === "function") renderDeleteTagSelect();
+  if (typeof renderMoveTagSelect === "function") renderMoveTagSelect();
 }
 
 async function updateCategory(store, category, select) {
@@ -317,4 +319,58 @@ document.addEventListener("DOMContentLoaded", () => {
       })
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// 項目の並び替え
+// ---------------------------------------------------------------------------
+
+function renderMoveTagSelect() {
+  const select = document.getElementById("move-tag-name");
+  if (!select || categories.length === 0) return;
+  const current = select.value;
+  select.replaceChildren();
+  categories.forEach((category) => {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    select.appendChild(option);
+  });
+  if ([...select.options].some((o) => o.value === current)) {
+    select.value = current;
+  }
+}
+
+async function moveTag(direction) {
+  const select = document.getElementById("move-tag-name");
+  const name = select ? select.value : "";
+  if (!name) return;
+  showError("");
+  const res = await apiFetch(
+    "/api/v1/addon-app/category-mapping/categories/move",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, direction }),
+    }
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    showError(`並び替えに失敗しました (Status ${res.status}): ${text}`);
+    return;
+  }
+  await loadStores();
+  await loadMonthly();
+  await loadVersionStatus();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const up = document.getElementById("move-tag-up");
+  const down = document.getElementById("move-tag-down");
+  if (up) up.addEventListener("click", () => moveTag("up").catch((e) => {
+    if (e.message !== "unauthorized") showError(e.message);
+  }));
+  if (down) down.addEventListener("click", () => moveTag("down").catch((e) => {
+    if (e.message !== "unauthorized") showError(e.message);
+  }));
 });
