@@ -104,3 +104,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+
+// ルール一覧の開閉
+document.addEventListener("DOMContentLoaded", () => {
+  const button = document.getElementById("toggle-rules-button");
+  const wrap = document.getElementById("rules-wrap");
+  if (!button || !wrap) return;
+  button.addEventListener("click", () => {
+    const hidden = wrap.style.display === "none";
+    wrap.style.display = hidden ? "" : "none";
+    button.textContent = hidden ? "畳む" : "開く";
+  });
+});
