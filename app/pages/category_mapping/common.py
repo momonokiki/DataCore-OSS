@@ -4,6 +4,7 @@
 両方が使うものを置く。
 """
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -88,7 +89,27 @@ RENAME_OLD_TABLES_SQL = [
 ]
 
 
+_ensure_lock = asyncio.Lock()
+_ensured = False
+
+
 async def _ensure_tables(session: AsyncSession) -> None:
+    """テーブル作成はプロセス内で1回だけ行う。
+
+    画面は複数のAPIを並行に呼ぶため、毎回 ALTER TABLE を出すと
+    ロックを取り合ってデッドロックになる（2026-12-16 実環境）。
+    """
+    global _ensured
+    if _ensured:
+        return
+    async with _ensure_lock:
+        if _ensured:
+            return
+        await _ensure_tables_once(session)
+        _ensured = True
+
+
+async def _ensure_tables_once(session: AsyncSession) -> None:
     for sql in RENAME_OLD_TABLES_SQL:
         await session.execute(text(sql))
     # 読み側アドオンには setup の仕組みがまだ無いため、初回アクセス時に作る。
