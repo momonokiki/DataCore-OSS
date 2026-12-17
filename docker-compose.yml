@@ -137,28 +137,6 @@ services:
       redis:
         condition: service_started
 
-  webui:
-    build:
-      context: .
-      dockerfile: app/webui/Dockerfile
-    working_dir: /app/app/webui
-    command: reflex run --loglevel info --env prod --single-port
-    ports:
-      - "${WEBUI_PORT:-3000}:3000"
-    env_file:
-      - .env
-    environment:
-      - PYTHONPATH=/app
-      - API_URL=http://fastapi:8000
-      - REFLEX_API_URL=http://${REFLEX_PUBLIC_HOST:-localhost}:${WEBUI_PORT:-3000}
-    volumes:
-      - .:/app
-    depends_on:
-      db:
-        condition: service_healthy
-      fastapi:
-        condition: service_started
-
   # 📊 Metabase（データ分析UI）— オプション扱い。
   # 起動する場合: ./init.sh up --analytics または docker compose --profile analytics up -d
   metabase:
