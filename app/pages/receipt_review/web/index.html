@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>レシート確認 | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="receipt_review.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page receipt-review-page">
+  <h1>レシート確認</h1>
+  <div class="review-head">
+    <select id="status-filter" aria-label="区分"></select>
+    <span id="position" class="muted"></span>
+  </div>
+  <div id="message" class="error" role="alert"></div>
+
+  <div id="detail" hidden>
+    <img id="receipt-image" alt="レシート画像">
+    <section class="card">
+      <h2>突合結果</h2>
+      <dl id="summary"></dl>
+    </section>
+    <section class="card">
+      <h2>OCR結果</h2>
+      <ol id="ocr-lines"></ol>
+    </section>
+  </div>
+
+  <div class="review-nav">
+    <button id="prev" type="button">← 前へ</button>
+    <button id="next" type="button">次へ →</button>
+  </div>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="receipt_review.js"></script>
+</body>
+</html>

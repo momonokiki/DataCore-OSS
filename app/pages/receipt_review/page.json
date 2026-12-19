@@ -1,0 +1,1 @@
+{"menu_order":50,"name":"receipt_review","requires":[{"table":"addon_l3_receipt_classify_exp_runs"},{"table":"addon_l3_receipt_classify_exp_lines"},{"table":"addon_l3_receipt_classify_exp_spans"},{"table":"addon_l3_kakeibo_transactions"},{"table":"addon_l3_kakeibo_statements"}],"title":"レシート確認"}
