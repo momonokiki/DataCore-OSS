@@ -10,18 +10,37 @@
 --   当たる）、候補なしは現金払いの可能性。
 -- 注意: 明細期間は明細の取引日の最小〜最大で代用している。明細の取込期間
 --   そのものではない。SELECTのみ。
-WITH candidates AS (
-  SELECT r.file_hash, l.line_index, l.line_text
+WITH line_labels AS (
+  SELECT r.file_hash, l.line_index, l.line_text,
+    bool_or(s.label = 'DATE') AS has_date,
+    bool_or(s.label = 'TIME') AS has_time
   FROM addon_l3_receipt_classify_exp_lines l
   JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
   JOIN addon_l3_receipt_classify_exp_spans s ON s.line_id = l.id
   GROUP BY r.file_hash, l.line_index, l.line_text
-  HAVING count(*) FILTER (WHERE s.label = 'DATE') > 0
-     AND count(*) FILTER (WHERE s.label = 'TIME') > 0
+),
+candidates AS (
+  SELECT file_hash, line_index, line_text, 0 AS priority
+  FROM line_labels
+  WHERE has_date AND has_time
+  UNION ALL
+  SELECT d.file_hash, d.line_index,
+         d.line_text || ' ' || t.line_text AS line_text, 1 AS priority
+  FROM line_labels d
+  JOIN line_labels t
+    ON t.file_hash = d.file_hash
+   AND t.line_index BETWEEN d.line_index - 2 AND d.line_index + 2
+   AND t.line_index <> d.line_index
+  WHERE d.has_date AND NOT d.has_time
+    AND t.has_time AND NOT t.has_date
+  UNION ALL
+  SELECT file_hash, line_index, line_text, 2 AS priority
+  FROM line_labels
+  WHERE has_date AND NOT has_time
 ),
 parsed AS (
   SELECT
-    file_hash, line_index, line_text,
+    file_hash, line_index, line_text, priority,
     regexp_match(line_text, '(\d{4})\s*[年/.]\s*(\d{1,2})\s*[月/.]\s*(\d{1,2})') AS d1,
     regexp_match(line_text, '(\d{4})-(\d{1,2})-(\d{1,2})') AS d2,
     regexp_match(line_text, '(\d{1,2}):(\d{2})(?::(\d{2}))?') AS t1,
@@ -30,12 +49,12 @@ parsed AS (
 ),
 parts AS (
   SELECT
-    file_hash, line_index, line_text,
+    file_hash, line_index, line_text, priority,
     COALESCE(d1[1], d2[1])::int AS y,
     COALESCE(d1[2], d2[2])::int AS m,
     COALESCE(d1[3], d2[3])::int AS d,
-    COALESCE(t1[1], t2[1])::int AS hh,
-    COALESCE(t1[2], t2[2])::int AS mm,
+    COALESCE(t1[1], t2[1], '0')::int AS hh,
+    COALESCE(t1[2], t2[2], '0')::int AS mm,
     COALESCE(t1[3], t2[3], '0')::int AS ss
   FROM parsed
 ),
@@ -76,7 +95,7 @@ dedup AS (
 receipt_dt AS (
   SELECT DISTINCT ON (file_hash) file_hash, transaction_at
   FROM dedup
-  ORDER BY file_hash, line_index
+  ORDER BY file_hash, priority, line_index
 ),
 totals_bare AS (
   SELECT DISTINCT ON (r.file_hash)
