@@ -88,8 +88,11 @@ totals AS (
   JOIN addon_l3_receipt_classify_exp_lines l ON l.id = s.line_id
   JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
   WHERE s.label = 'AMOUNT'
-    AND (l.line_text LIKE '%合計%' OR l.line_text LIKE '%支払%' OR l.line_text LIKE '%請求%')
-    AND l.line_text NOT LIKE '%小計%'
+    -- 「合 計」のように字間空白が入るレシートがあるため、空白を除いて照合する
+    AND (regexp_replace(l.line_text, '\s', '', 'g') LIKE '%合計%'
+      OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%支払%'
+      OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%請求%')
+    AND regexp_replace(l.line_text, '\s', '', 'g') NOT LIKE '%小計%'
   ORDER BY r.file_hash, l.line_index DESC, s.span_index DESC
 ),
 receipts AS (
