@@ -95,6 +95,22 @@ totals AS (
     AND regexp_replace(l.line_text, '\s', '', 'g') NOT LIKE '%小計%'
   ORDER BY r.file_hash, l.line_index DESC, s.span_index DESC
 ),
+payments AS (
+  -- 支払方法の行（クレジット・QUICPay等）の金額。明細に載るのはこちら。
+  -- 合計より優先して突合に使う（2026-12-20 実測: 484枚中33枚を救えた）。
+  SELECT DISTINCT ON (r.file_hash)
+    r.file_hash,
+    l.line_text AS payment_line,
+    NULLIF(regexp_replace(s.span_text, '[^0-9]', '', 'g'), '')::bigint
+      AS payment_amount
+  FROM addon_l3_receipt_classify_exp_spans s
+  JOIN addon_l3_receipt_classify_exp_lines l ON l.id = s.line_id
+  JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
+  WHERE s.label = 'AMOUNT'
+    AND regexp_replace(l.line_text, '\s', '', 'g') ~
+        '(クレジット|ｸﾚｼﾞｯﾄ|QUICPay|クイックペイ|ｸｲｯｸﾍﾟｲ|電子マネー|電子ﾏﾈｰ|カード|ｶｰﾄﾞ|iD|Suica|PASMO|PayPay|楽天ペイ|楽天ﾍﾟｲ|d払い|auPAY)'
+  ORDER BY r.file_hash, l.line_index DESC, s.span_index DESC
+),
 receipts AS (
   SELECT DISTINCT file_hash FROM addon_l3_receipt_classify_exp_runs
 ),
@@ -102,16 +118,23 @@ base AS (
   SELECT
     rc.file_hash,
     dt.transaction_at,
-    t.total_amount
+    COALESCE(p.payment_amount, t.total_amount) AS total_amount,
+    t.total_amount AS receipt_total,
+    p.payment_amount,
+    p.payment_line
   FROM receipts rc
   LEFT JOIN receipt_dt dt ON dt.file_hash = rc.file_hash
   LEFT JOIN totals t ON t.file_hash = rc.file_hash
+  LEFT JOIN payments p ON p.file_hash = rc.file_hash
 ),
 matched AS (
   SELECT
     b.file_hash,
     b.transaction_at,
     b.total_amount,
+    b.receipt_total,
+    b.payment_amount,
+    b.payment_line,
     (SELECT count(*)
      FROM addon_l3_kakeibo_transactions tx
      JOIN addon_l3_kakeibo_statements st ON st.id = tx.statement_id
@@ -135,6 +158,9 @@ classified AS (
     m.file_hash,
     m.transaction_at,
     m.total_amount,
+    m.receipt_total,
+    m.payment_amount,
+    m.payment_line,
     CASE
       WHEN m.transaction_at IS NULL OR m.total_amount IS NULL THEN '抽出不足'
       WHEN m.candidate_count > 0 THEN '一致'
@@ -157,6 +183,9 @@ SELECT
   c.file_hash,
   c.transaction_at,
   c.total_amount,
+  c.receipt_total,
+  c.payment_amount,
+  c.payment_line,
   c.status,
   (SELECT min(u.original_filename) FROM l1_file_uploads u
    WHERE u.file_hash = c.file_hash) AS original_filename,
