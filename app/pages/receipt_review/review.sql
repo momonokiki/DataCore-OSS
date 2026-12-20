@@ -78,17 +78,45 @@ receipt_dt AS (
   FROM dedup
   ORDER BY file_hash, line_index
 ),
+totals_bare AS (
+  SELECT DISTINCT ON (r.file_hash)
+    r.file_hash,
+    NULLIF(regexp_replace(
+      (regexp_match(regexp_replace(l.line_text, '\s', '', 'g'),
+                    '(\d[\d,]*)(?!.*\d)'))[1],
+      '[^0-9]', '', 'g'), '')::bigint AS total_amount
+  FROM addon_l3_receipt_classify_exp_lines l
+  JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
+  WHERE (regexp_replace(l.line_text, '\s', '', 'g') LIKE '%合計%'
+      OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%支払%'
+      OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%請求%')
+    AND regexp_replace(l.line_text, '\s', '', 'g') NOT LIKE '%小計%'
+    AND l.line_text ~ '\d'
+  ORDER BY r.file_hash, l.line_index DESC
+),
+payments_bare AS (
+  SELECT DISTINCT ON (r.file_hash)
+    r.file_hash,
+    l.line_text AS payment_line,
+    NULLIF(regexp_replace(
+      (regexp_match(regexp_replace(l.line_text, '\s', '', 'g'),
+                    '(\d[\d,]*)(?!.*\d)'))[1],
+      '[^0-9]', '', 'g'), '')::bigint AS payment_amount
+  FROM addon_l3_receipt_classify_exp_lines l
+  JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
+  WHERE regexp_replace(l.line_text, '\s', '', 'g') ~
+        '(クレジット|ｸﾚｼﾞｯﾄ|QUICPay|クイックペイ|ｸｲｯｸﾍﾟｲ|電子マネー|電子ﾏﾈｰ|カード|ｶｰﾄﾞ|iD|Suica|PASMO|PayPay|楽天ペイ|楽天ﾍﾟｲ|d払い|auPAY)'
+    AND l.line_text ~ '\d'
+  ORDER BY r.file_hash, l.line_index DESC
+),
 totals AS (
   SELECT DISTINCT ON (r.file_hash)
     r.file_hash,
-    CASE WHEN regexp_replace(s.span_text, '[^0-9]', '', 'g') <> ''
-         THEN regexp_replace(s.span_text, '[^0-9]', '', 'g')::int
-    END AS total_amount
+    NULLIF(regexp_replace(s.span_text, '[^0-9]', '', 'g'), '')::bigint AS total_amount
   FROM addon_l3_receipt_classify_exp_spans s
   JOIN addon_l3_receipt_classify_exp_lines l ON l.id = s.line_id
   JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
   WHERE s.label = 'AMOUNT'
-    -- 「合 計」のように字間空白が入るレシートがあるため、空白を除いて照合する
     AND (regexp_replace(l.line_text, '\s', '', 'g') LIKE '%合計%'
       OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%支払%'
       OR regexp_replace(l.line_text, '\s', '', 'g') LIKE '%請求%')
@@ -96,13 +124,10 @@ totals AS (
   ORDER BY r.file_hash, l.line_index DESC, s.span_index DESC
 ),
 payments AS (
-  -- 支払方法の行（クレジット・QUICPay等）の金額。明細に載るのはこちら。
-  -- 合計より優先して突合に使う（2026-12-20 実測: 484枚中33枚を救えた）。
   SELECT DISTINCT ON (r.file_hash)
     r.file_hash,
     l.line_text AS payment_line,
-    NULLIF(regexp_replace(s.span_text, '[^0-9]', '', 'g'), '')::bigint
-      AS payment_amount
+    NULLIF(regexp_replace(s.span_text, '[^0-9]', '', 'g'), '')::bigint AS payment_amount
   FROM addon_l3_receipt_classify_exp_spans s
   JOIN addon_l3_receipt_classify_exp_lines l ON l.id = s.line_id
   JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
@@ -118,7 +143,7 @@ base AS (
   SELECT
     rc.file_hash,
     dt.transaction_at,
-    COALESCE(p.payment_amount, t.total_amount) AS total_amount,
+    COALESCE(p.payment_amount, t.total_amount, pb.payment_amount, tb.total_amount) AS total_amount,
     t.total_amount AS receipt_total,
     p.payment_amount,
     p.payment_line
@@ -126,6 +151,8 @@ base AS (
   LEFT JOIN receipt_dt dt ON dt.file_hash = rc.file_hash
   LEFT JOIN totals t ON t.file_hash = rc.file_hash
   LEFT JOIN payments p ON p.file_hash = rc.file_hash
+  LEFT JOIN totals_bare tb ON tb.file_hash = rc.file_hash
+  LEFT JOIN payments_bare pb ON pb.file_hash = rc.file_hash
 ),
 matched AS (
   SELECT
