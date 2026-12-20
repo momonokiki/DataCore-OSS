@@ -94,6 +94,32 @@ async function render() {
   window.scrollTo(0, 0);
 }
 
+async function runSearch() {
+  const q = el("search-q").value.trim();
+  if (!q) return;
+  try {
+    const data = await fetchJson(API + "/search?q=" + encodeURIComponent(q));
+    const hashes = new Set(data.file_hashes);
+    filtered = items.filter((item) => hashes.has(item.file_hash));
+    index = 0;
+    el("search-clear").hidden = false;
+    showError(filtered.length ? "" : "検索結果はありません");
+    render();
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+el("search-button").addEventListener("click", runSearch);
+el("search-q").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") runSearch();
+});
+el("search-clear").addEventListener("click", () => {
+  el("search-q").value = "";
+  el("search-clear").hidden = true;
+  showError("");
+  applyFilter();
+});
 el("status-filter").addEventListener("change", applyFilter);
 el("prev").addEventListener("click", () => {
   if (index > 0) { index -= 1; render(); }

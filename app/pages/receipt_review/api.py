@@ -45,6 +45,15 @@ ORDER BY l.line_index
 
 MIME_SQL = "SELECT mime_type FROM l1_files WHERE file_hash = :file_hash"
 
+# OCR 全文に検索語を含むレシートを引く（店名検索など、レシート単位）。
+SEARCH_SQL = """
+SELECT DISTINCT r.file_hash
+FROM addon_l3_receipt_classify_exp_lines l
+JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
+WHERE l.line_text LIKE '%' || :q || '%'
+LIMIT 500
+"""
+
 
 def _check_hash(file_hash: str) -> None:
     if not HASH_RE.match(file_hash):
@@ -93,6 +102,21 @@ async def get_review_detail(
     ]
     response.headers["Cache-Control"] = "private, no-cache"
     return {"file_hash": file_hash, "lines": lines}
+
+
+@router.get("/search")
+async def search_receipts(
+    q: str,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """OCR 全文に検索語を含むレシートの file_hash 一覧を返す。"""
+    if not q.strip():
+        return {"file_hashes": []}
+    result = await session.execute(text(SEARCH_SQL), {"q": q.strip()})
+    response.headers["Cache-Control"] = "private, no-cache"
+    return {"file_hashes": [row.file_hash for row in result]}
 
 
 @router.get("/image/{file_hash}")
