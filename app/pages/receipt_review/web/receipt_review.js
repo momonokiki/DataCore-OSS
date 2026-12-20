@@ -62,7 +62,9 @@ async function render() {
   const rows = [
     ["区分", item.status],
     ["決済日時（抽出）", item.transaction_at || "（なし）"],
-    ["合計金額（抽出）", item.total_amount != null ? item.total_amount + "円" : "（なし）"],
+    ["突合金額（抽出）", item.total_amount != null ? item.total_amount + "円" : "（なし）"],
+    ["合計金額", item.receipt_total != null ? item.receipt_total + "円" : "（なし）"],
+    ["支払方法の行", item.payment_line || "（なし）"],
     ["同日の明細", item.same_day_jcb || "（なし）"],
     ["元ファイル名", item.original_filename || "（なし）"],
     ["file_hash", item.file_hash],

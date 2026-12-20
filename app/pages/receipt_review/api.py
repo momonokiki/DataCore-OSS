@@ -76,6 +76,9 @@ async def get_review_list(
             if row.transaction_at
             else None,
             "total_amount": row.total_amount,
+            "receipt_total": row.receipt_total,
+            "payment_amount": row.payment_amount,
+            "payment_line": row.payment_line,
             "status": row.status,
             "original_filename": row.original_filename,
             "same_day_jcb": row.same_day_jcb,
