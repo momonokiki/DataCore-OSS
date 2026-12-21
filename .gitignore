@@ -279,3 +279,6 @@ experiments/**/result/
 *.bak
 *.tmp
 *~
+
+# 地理院タイル実体（download_gsi_tiles.py で取得、リポジトリに入れない）
+app/web/tiles/
