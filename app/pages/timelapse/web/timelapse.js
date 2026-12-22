@@ -71,32 +71,23 @@ function start(data) {
     ...stays,
     ...pays.filter((p) => p.lat != null),
   ];
-  const lats = points.map((p) => p.lat);
-  const lons = points.map((p) => p.lon);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
-  const meanLat = (minLat + maxLat) / 2;
-  const kx = Math.cos((meanLat * Math.PI) / 180);
-  const padLat = (maxLat - minLat) * 0.06 + 0.002;
-  const padLon = (maxLon - minLon) * 0.06 + 0.002;
-
-  function X(lon) {
-    return (
-      (((lon - (minLon - padLon)) * kx) /
-        ((maxLon - minLon + 2 * padLon) * kx)) *
-      cv.width
-    );
-  }
-  function Y(lat) {
-    return (
-      cv.height -
-      ((lat - (minLat - padLat)) / (maxLat - minLat + 2 * padLat)) * cv.height
-    );
-  }
 
   let cur = t0;
+
+  // 地図は共通部品（/web/map.js）。初期表示は全部の点が入る範囲。
+  // 追従はしない。再生中も表示範囲は動かさない。
+  const map = DataCoreMap.create(cv, {
+    minZoom: 9,
+    maxZoom: 14,
+    onDraw: (ctx2, project) => drawPoints(ctx2, project),
+  });
+  if (points.length > 0) {
+    const lats = points.map((p) => p.lat);
+    const lons = points.map((p) => p.lon);
+    map.fitBounds(Math.min(...lats), Math.min(...lons),
+                  Math.max(...lats), Math.max(...lons));
+  }
+
   let playing = false;
   let lastTs = null;
   const BASE = (t1 - t0) / 90; // 1倍 = 全期間90秒
@@ -143,14 +134,15 @@ function start(data) {
     }
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, cv.width, cv.height);
+  function drawPoints(ctx, project) {
+    const X = (lon, lat) => project(lat, lon).x;
+    const Y = (lon, lat) => project(lat, lon).y;
 
     // 滞在の全地点 (文脈)
     ctx.fillStyle = "rgba(125,211,252,0.18)";
     for (const s of stays) {
       ctx.beginPath();
-      ctx.arc(X(s.lon), Y(s.lat), 3, 0, 7);
+      ctx.arc(X(s.lon, s.lat), Y(s.lon, s.lat), 3, 0, 7);
       ctx.fill();
     }
 
@@ -160,8 +152,8 @@ function start(data) {
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     visited.forEach((s, i) => {
-      const x = X(s.lon);
-      const y = Y(s.lat);
+      const x = X(s.lon, s.lat);
+      const y = Y(s.lon, s.lat);
       if (i) ctx.lineTo(x, y);
       else ctx.moveTo(x, y);
     });
@@ -169,7 +161,7 @@ function start(data) {
     ctx.fillStyle = "rgba(125,211,252,0.75)";
     for (const s of visited) {
       ctx.beginPath();
-      ctx.arc(X(s.lon), Y(s.lat), 3.5, 0, 7);
+      ctx.arc(X(s.lon, s.lat), Y(s.lon, s.lat), 3.5, 0, 7);
       ctx.fill();
     }
 
@@ -178,22 +170,18 @@ function start(data) {
     if (now) {
       ctx.fillStyle = "#7dd3fc";
       ctx.beginPath();
-      ctx.arc(X(now.lon), Y(now.lat), 8, 0, 7);
+      ctx.arc(X(now.lon, now.lat), Y(now.lon, now.lat), 8, 0, 7);
       ctx.fill();
       ctx.strokeStyle = "rgba(125,211,252,0.5)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(X(now.lon), Y(now.lat), 13, 0, 7);
+      ctx.arc(X(now.lon, now.lat), Y(now.lon, now.lat), 13, 0, 7);
       ctx.stroke();
     }
 
     // 決済 (出た順に、12時間で薄くなる)
-    let shown = 0;
-    let sum = 0;
     for (const p of pays) {
       if (p.t > cur) break;
-      shown++;
-      if (p.amt) sum += p.amt;
       if (p.lat == null) continue;
       const age = (cur - p.t) / 43200;
       const alpha = Math.max(0.15, 1 - age * 0.85);
@@ -202,10 +190,17 @@ function start(data) {
         : 3.5;
       ctx.fillStyle = `rgba(251,191,36,${alpha})`;
       ctx.beginPath();
-      ctx.arc(X(p.lon), Y(p.lat), r, 0, 7);
+      ctx.arc(X(p.lon, p.lat), Y(p.lon, p.lat), r, 0, 7);
       ctx.fill();
     }
 
+  }
+
+  function draw() {
+    map.redraw();
+    const shownPays = pays.filter((p) => p.t <= cur);
+    const shown = shownPays.length;
+    const sum = shownPays.reduce((a, p) => a + (p.amt || 0), 0);
     clockEl.textContent = fmt(Math.floor(cur));
     statsEl.textContent =
       "決済 " + shown + " 件 ・ 合計 " + sum.toLocaleString() + " 円";
