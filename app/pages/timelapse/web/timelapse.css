@@ -115,3 +115,16 @@ input[type="range"] {
   flex: 1 1 240px;
   accent-color: var(--accent);
 }
+
+#filter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 0 0;
+  font-size: 13px;
+}
+
+#filter input[type="date"] {
+  font: inherit;
+}

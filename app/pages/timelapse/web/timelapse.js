@@ -13,6 +13,10 @@ const logEl = document.getElementById("logbody");
 const slider = document.getElementById("slider");
 const playBtn = document.getElementById("play");
 const speedSel = document.getElementById("speed");
+const fromDateEl = document.getElementById("from-date");
+const toDateEl = document.getElementById("to-date");
+const applyFilterBtn = document.getElementById("apply-filter");
+const resetFilterBtn = document.getElementById("reset-filter");
 
 // epoch 秒を JST の "YYYY/MM/DD HH:MM" に整形する。
 const jstFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -39,13 +43,13 @@ async function loadData() {
 }
 
 function start(data) {
-  const stays = data.stays.map((s) => ({
+  const allStays = data.stays.map((s) => ({
     s: Date.parse(s.started_at) / 1000,
     e: Date.parse(s.ended_at) / 1000,
     lat: s.latitude,
     lon: s.longitude,
   }));
-  const pays = data.payments.map((p) => ({
+  const allPays = data.payments.map((p) => ({
     t: Date.parse(p.transaction_at) / 1000,
     amt: p.total_amount,
     line: p.total_line_text || "",
@@ -53,26 +57,38 @@ function start(data) {
     lon: p.longitude,
   }));
 
-  if (stays.length === 0 && pays.length === 0) {
+  if (allStays.length === 0 && allPays.length === 0) {
     messageEl.textContent = "表示できるデータがありません。";
     return;
   }
 
-  const t0 = Math.min(
-    ...stays.map((s) => s.s),
-    ...pays.map((p) => p.t)
+  const dataT0 = Math.min(
+    ...allStays.map((s) => s.s),
+    ...allPays.map((p) => p.t)
   );
-  const t1 = Math.max(
-    ...stays.map((s) => s.e),
-    ...pays.map((p) => p.t)
+  const dataT1 = Math.max(
+    ...allStays.map((s) => s.e),
+    ...allPays.map((p) => p.t)
   );
 
-  const points = [
-    ...stays,
-    ...pays.filter((p) => p.lat != null),
-  ];
-
+  // 期間の絞り込み。対象はブラウザのメモリにある全件から切り出す。
+  let stays = allStays;
+  let pays = allPays;
+  let t0 = dataT0;
+  let t1 = dataT1;
   let cur = t0;
+
+  // epoch 秒 -> JST の "YYYY-MM-DD"（date 入力の初期値用）
+  function jstDate(sec) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tokyo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(sec * 1000));
+  }
+  fromDateEl.value = jstDate(dataT0);
+  toDateEl.value = jstDate(dataT1);
 
   // 地図は共通部品（/web/map.js）。初期表示は全部の点が入る範囲。
   // 追従はしない。再生中も表示範囲は動かさない。
@@ -81,16 +97,54 @@ function start(data) {
     maxZoom: 14,
     onDraw: (ctx2, project) => drawPoints(ctx2, project),
   });
-  if (points.length > 0) {
+  function fitToPoints() {
+    const points = [...stays, ...pays.filter((p) => p.lat != null)];
+    if (points.length === 0) return;
     const lats = points.map((p) => p.lat);
     const lons = points.map((p) => p.lon);
     map.fitBounds(Math.min(...lats), Math.min(...lons),
                   Math.max(...lats), Math.max(...lons));
   }
+  fitToPoints();
+
+  function applyFilter(fromSec, toSec) {
+    stays = allStays.filter((s) => s.e > fromSec && s.s < toSec);
+    pays = allPays.filter((p) => p.t >= fromSec && p.t < toSec);
+    t0 = fromSec;
+    t1 = toSec;
+    cur = t0;
+    playing = false;
+    playBtn.textContent = "▶ 再生";
+    messageEl.textContent =
+      stays.length === 0 && pays.length === 0
+        ? "この期間に表示できるデータがありません。"
+        : "";
+    fitToPoints();
+    draw();
+  }
+
+  applyFilterBtn.addEventListener("click", () => {
+    if (!fromDateEl.value || !toDateEl.value) return;
+    // date 入力は JST の日付として読む。終了日はその日いっぱい含める。
+    const fromSec = Date.parse(fromDateEl.value + "T00:00:00+09:00") / 1000;
+    const toSec =
+      Date.parse(toDateEl.value + "T00:00:00+09:00") / 1000 + 86400;
+    if (toSec <= fromSec) {
+      messageEl.textContent = "終了日は開始日以降にしてください。";
+      return;
+    }
+    applyFilter(fromSec, toSec);
+  });
+  resetFilterBtn.addEventListener("click", () => {
+    fromDateEl.value = jstDate(dataT0);
+    toDateEl.value = jstDate(dataT1);
+    applyFilter(dataT0, dataT1);
+  });
 
   let playing = false;
   let lastTs = null;
-  const BASE = (t1 - t0) / 90; // 1倍 = 全期間90秒
+  // 1倍 = 絞り込んだ期間を90秒で再生する
+  const baseSpeed = () => (t1 - t0) / 90;
 
   function drawLog(recent) {
     // レシート由来の文字列は HTML として解釈させず、textContent で入れる。
@@ -211,7 +265,7 @@ function start(data) {
   function tick(ts) {
     if (!playing) return;
     if (lastTs == null) lastTs = ts;
-    cur += ((ts - lastTs) / 1000) * BASE * parseFloat(speedSel.value);
+    cur += ((ts - lastTs) / 1000) * baseSpeed() * parseFloat(speedSel.value);
     lastTs = ts;
     if (cur >= t1) {
       cur = t1;
