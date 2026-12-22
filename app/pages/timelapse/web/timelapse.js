@@ -32,6 +32,15 @@ function fmt(sec) {
   return jstFormat.format(new Date(sec * 1000));
 }
 
+// 決済ログ用。曜日も付ける。
+const jstWeekdayFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  weekday: "short",
+});
+function fmtWithWeekday(sec) {
+  return fmt(sec) + " (" + jstWeekdayFormat.format(new Date(sec * 1000)) + ")";
+}
+
 async function loadData() {
   // apiFetch は common.js の共通処理。未ログインならログイン画面へ飛ぶ。
   const res = await apiFetch("/api/v1/addon-app/timelapse/data");
@@ -161,7 +170,7 @@ function start(data) {
       div.className = "entry";
 
       const head = document.createElement("div");
-      head.textContent = fmt(p.t) + "　";
+      head.textContent = fmtWithWeekday(p.t) + "　";
       const amt = document.createElement("span");
       if (p.amt) {
         amt.className = "amt";
