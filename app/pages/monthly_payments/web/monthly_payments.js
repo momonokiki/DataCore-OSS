@@ -168,6 +168,7 @@ function startSupplement(item) {
     document.getElementById("manual-amount").value = item.amount;
   }
   document.getElementById("manual-amount").focus();
+  showDetail(item.file_hash);
 }
 
 async function showDetail(fileHash) {
@@ -220,7 +221,7 @@ async function saveManual() {
   const amount = Number(document.getElementById("manual-amount").value);
   if (!at || !amount) return;
   const body = {
-    paid_at: new Date(at).toISOString(),
+    paid_at: `${at}:00+09:00`,
     amount,
     note: document.getElementById("manual-note").value || null,
     is_bonus: document.getElementById("manual-bonus").checked,

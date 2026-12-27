@@ -9,7 +9,7 @@
 
 import io
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -82,6 +82,16 @@ def _parse_month(month: str | None) -> date:
         return date(int(m.group(1)), int(m.group(2)), 1)
     now = datetime.now(timezone.utc).astimezone()
     return date(now.year, now.month, 1)
+
+
+JST = timezone(timedelta(hours=9))
+
+
+def _to_jst(at: datetime) -> datetime:
+    """手入力の日時をJSTの壁時計へ直す。印が無ければJSTとして扱う。"""
+    if at.tzinfo is None:
+        return at
+    return at.astimezone(JST).replace(tzinfo=None)
 
 
 def _next_month(month: date) -> date:
@@ -208,7 +218,7 @@ async def get_summary(
         )
 
     for entry in manual_rows:
-        at = entry.paid_at
+        at = _to_jst(entry.paid_at)
         if at.year == month_start.year and entry.id in bonus_manual:
             bonus_year_total += entry.amount
         if month_start <= at.date() < month_end:
