@@ -7,11 +7,13 @@
 画像をハッシュで引く口はレシート確認と同じく当面この束の中に置く。
 """
 
+import io
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -278,14 +280,43 @@ async def get_detail(
     return {"file_hash": file_hash, "lines": lines}
 
 
+def _make_preview(content: bytes, max_width: int = 1080) -> bytes:
+    """幅 max_width へ縮小した JPEG を作る。原本は変えない。"""
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(content)) as image:
+        image = ImageOps.exif_transpose(image)
+        if image.width > max_width:
+            height = round(image.height * max_width / image.width)
+            image = image.resize((max_width, height), Image.LANCZOS)
+        if image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        out = io.BytesIO()
+        image.save(out, format="JPEG", quality=80)
+        return out.getvalue()
+
+
 @router.get("/image/{file_hash}")
 async def get_image(
     file_hash: str,
+    request: Request,
+    preview: bool = False,
     user_id: str = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """L1 の原本画像をハッシュで返す。"""
+    """L1 の原本画像をハッシュで返す。preview=1 で縮小版を返す。
+
+    URL がハッシュそのもので中身が変わらないため、ブラウザに
+    長くキャッシュさせる。
+    """
     _check_hash(file_hash)
+    etag = f'"{file_hash}-{"preview" if preview else "original"}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
     mime_row = (
         await session.execute(text(MIME_SQL), {"file_hash": file_hash})
     ).first()
@@ -294,8 +325,11 @@ async def get_image(
     content = await LocalStorageAdapter().load(file_hash)
     if content is None:
         raise HTTPException(status_code=404, detail="not found")
-    return Response(
-        content=content,
-        media_type=mime_row.mime_type,
-        headers={"Cache-Control": "private, no-cache"},
-    )
+    if preview:
+        try:
+            content = await run_in_threadpool(_make_preview, content)
+        except Exception:
+            pass  # 縮小に失敗したら原本を返す
+        else:
+            return Response(content=content, media_type="image/jpeg", headers=headers)
+    return Response(content=content, media_type=mime_row.mime_type, headers=headers)

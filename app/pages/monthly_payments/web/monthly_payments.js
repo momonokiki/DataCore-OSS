@@ -113,7 +113,9 @@ function renderItems(items) {
 async function showDetail(fileHash) {
   const card = document.getElementById("detail-card");
   card.hidden = false;
-  document.getElementById("detail-image").src = `${API}/image/${fileHash}`;
+  const img = document.getElementById("detail-image");
+  img.src = `${API}/image/${fileHash}?preview=1`;
+  img.onclick = () => window.open(`${API}/image/${fileHash}`, "_blank");
   const res = await apiFetch(`${API}/detail/${fileHash}`);
   const linesEl = document.getElementById("detail-lines");
   if (!res.ok) {
