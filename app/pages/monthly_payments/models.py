@@ -47,3 +47,21 @@ class ManualEntry(Base, TimestampMixin):
     # ハッシュの付いた手入力があるレシートは、集計APIが抽出結果を
     # 外して手入力を優先する。
     file_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class BonusEvent(Base, TimestampMixin):
+    """ボーナス払いに逃がす／戻す出来事の記録（追記のみ）。
+
+    現在の状態は対象ごとの最後の出来事で決まる。いつ逃がしたかで、
+    この機能がニアリアルタイムのものか月締めのものかが見えるため、
+    履歴として残す。対象はレシート（file_hash）か手入力
+    （manual_entry_id）のどちらか。会計IDができたら移す。
+    """
+
+    __tablename__ = "addon_app_monthly_payments_bonus_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    file_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    manual_entry_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)  # mark / unmark
+    note: Mapped[str | None] = mapped_column(String(512), nullable=True)

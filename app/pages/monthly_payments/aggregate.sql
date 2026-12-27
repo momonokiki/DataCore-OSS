@@ -163,9 +163,8 @@ base AS (
   LEFT JOIN payments_bare pb ON pb.file_hash = rc.file_hash
 ),
 marked AS (
-  SELECT b.*, (bm.file_hash IS NOT NULL) AS is_bonus
+  SELECT b.*, false AS is_bonus
   FROM base b
-  LEFT JOIN addon_app_monthly_payments_bonus_marks bm ON bm.file_hash = b.file_hash
 )
 SELECT file_hash, transaction_at, total_amount, receipt_total, payment_amount, payment_line, is_bonus,
   (SELECT l.line_text

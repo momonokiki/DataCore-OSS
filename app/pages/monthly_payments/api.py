@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes.auth import get_current_user_id
 from app.infrastructure.db.session import get_db_session
 from app.infrastructure.storage import LocalStorageAdapter
-from app.pages.monthly_payments.models import BonusMark, BudgetTarget, ManualEntry
+from app.pages.monthly_payments.models import (
+    BonusEvent,
+    BonusMark,
+    BudgetTarget,
+    ManualEntry,
+)
 
 router = APIRouter(
     prefix="/api/v1/addon-app/monthly-payments",
@@ -85,6 +90,48 @@ def _next_month(month: date) -> date:
     return date(month.year, month.month + 1, 1)
 
 
+
+async def _bonus_states(session: AsyncSession, manual_rows) -> tuple[set, set]:
+    """出来事の最後の1件から、ボーナス払いの対象集合を返す。
+
+    旧い印テーブルと手入力フラグは、出来事がまだ無い対象について
+    最初の出来事として書き写す（一度だけの移行）。
+    """
+    events = (
+        await session.execute(select(BonusEvent).order_by(BonusEvent.id))
+    ).scalars().all()
+    seen_hashes = {e.file_hash for e in events if e.file_hash}
+    seen_manual = {e.manual_entry_id for e in events if e.manual_entry_id}
+    migrated = False
+    marks = (await session.execute(select(BonusMark))).scalars().all()
+    for mark in marks:
+        if mark.file_hash not in seen_hashes:
+            session.add(BonusEvent(file_hash=mark.file_hash, action="mark"))
+            migrated = True
+    for entry in manual_rows:
+        if entry.is_bonus and entry.id not in seen_manual:
+            session.add(BonusEvent(manual_entry_id=entry.id, action="mark"))
+            migrated = True
+    if migrated:
+        await session.commit()
+        events = (
+            await session.execute(select(BonusEvent).order_by(BonusEvent.id))
+        ).scalars().all()
+    bonus_hashes = set()
+    bonus_manual = set()
+    for event in events:
+        if event.file_hash:
+            if event.action == "mark":
+                bonus_hashes.add(event.file_hash)
+            else:
+                bonus_hashes.discard(event.file_hash)
+        if event.manual_entry_id:
+            if event.action == "mark":
+                bonus_manual.add(event.manual_entry_id)
+            else:
+                bonus_manual.discard(event.manual_entry_id)
+    return bonus_hashes, bonus_manual
+
 @router.get("/summary")
 async def get_summary(
     response: Response,
@@ -104,6 +151,7 @@ async def get_summary(
     ).scalars().all()
     # ハッシュの付いた手入力があるレシートは抽出結果を外し、手入力を優先する。
     overridden = {e.file_hash for e in manual_rows if e.file_hash}
+    bonus_hashes, bonus_manual = await _bonus_states(session, manual_rows)
 
     items = []
     unextracted_items = []
@@ -116,7 +164,7 @@ async def get_summary(
             continue
         at = row.transaction_at  # JST の壁時計（naive）
         amount = row.total_amount
-        if at is not None and at.year == month_start.year and row.is_bonus:
+        if at is not None and at.year == month_start.year and row.file_hash in bonus_hashes:
             if amount is not None:
                 bonus_year_total += amount
         if at is None or amount is None:
@@ -135,7 +183,7 @@ async def get_summary(
             continue
         if not (month_start <= at.date() < month_end):
             continue
-        if not row.is_bonus:
+        if row.file_hash not in bonus_hashes:
             executed += amount
         items.append(
             {
@@ -143,7 +191,7 @@ async def get_summary(
                 "file_hash": row.file_hash,
                 "paid_at": at.isoformat(),
                 "amount": amount,
-                "is_bonus": bool(row.is_bonus),
+                "is_bonus": row.file_hash in bonus_hashes,
                 "payment_line": row.payment_line,
                 "first_line": row.first_line,
             }
@@ -151,10 +199,10 @@ async def get_summary(
 
     for entry in manual_rows:
         at = entry.paid_at
-        if at.year == month_start.year and entry.is_bonus:
+        if at.year == month_start.year and entry.id in bonus_manual:
             bonus_year_total += entry.amount
         if month_start <= at.date() < month_end:
-            if not entry.is_bonus:
+            if entry.id not in bonus_manual:
                 executed += entry.amount
             items.append(
                 {
@@ -162,7 +210,7 @@ async def get_summary(
                     "id": entry.id,
                     "paid_at": at.isoformat(),
                     "amount": entry.amount,
-                    "is_bonus": bool(entry.is_bonus),
+                    "is_bonus": entry.id in bonus_manual,
                     "note": entry.note,
                     "file_hash": entry.file_hash,
                 }
@@ -172,7 +220,7 @@ async def get_summary(
     for row in rows:
         if row.file_hash in overridden:
             continue
-        if row.is_bonus and (row.transaction_at is None or row.total_amount is None):
+        if row.file_hash in bonus_hashes and (row.transaction_at is None or row.total_amount is None):
             bonus_unknown_date += 1
 
     items.sort(key=lambda x: x["paid_at"], reverse=True)
@@ -217,15 +265,35 @@ async def toggle_bonus(
 ):
     """ボーナス払いの印を付け外しする。"""
     _check_hash(file_hash)
-    mark = await session.get(BonusMark, file_hash)
-    if mark is None:
-        session.add(BonusMark(file_hash=file_hash))
-        is_bonus = True
-    else:
-        await session.delete(mark)
-        is_bonus = False
+    bonus_hashes, _ = await _bonus_states(session, [])
+    is_bonus = file_hash not in bonus_hashes
+    session.add(
+        BonusEvent(file_hash=file_hash, action="mark" if is_bonus else "unmark")
+    )
     await session.commit()
     return {"file_hash": file_hash, "is_bonus": is_bonus}
+
+
+@router.post("/bonus/manual/{entry_id}")
+async def toggle_bonus_manual(
+    entry_id: int,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """手入力決済のボーナス払いの印を付け外しする（出来事として追記）。"""
+    entry = await session.get(ManualEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="not found")
+    _, bonus_manual = await _bonus_states(session, [entry])
+    is_bonus = entry_id not in bonus_manual
+    session.add(
+        BonusEvent(
+            manual_entry_id=entry_id, action="mark" if is_bonus else "unmark"
+        )
+    )
+    entry.is_bonus = is_bonus
+    await session.commit()
+    return {"id": entry_id, "is_bonus": is_bonus}
 
 
 @router.post("/manual")
@@ -244,6 +312,9 @@ async def create_manual(
         file_hash=body.file_hash,
     )
     session.add(entry)
+    await session.flush()
+    if body.is_bonus:
+        session.add(BonusEvent(manual_entry_id=entry.id, action="mark"))
     await session.commit()
     await session.refresh(entry)
     return {"id": entry.id}
@@ -261,11 +332,20 @@ async def update_manual(
         raise HTTPException(status_code=404, detail="not found")
     if body.file_hash:
         _check_hash(body.file_hash)
+    _, bonus_manual = await _bonus_states(session, [entry])
+    was_bonus = entry.id in bonus_manual
     entry.paid_at = body.paid_at
     entry.amount = body.amount
     entry.note = body.note
     entry.is_bonus = body.is_bonus
     entry.file_hash = body.file_hash
+    if body.is_bonus != was_bonus:
+        session.add(
+            BonusEvent(
+                manual_entry_id=entry.id,
+                action="mark" if body.is_bonus else "unmark",
+            )
+        )
     await session.commit()
     return {"id": entry.id}
 

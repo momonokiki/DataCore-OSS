@@ -103,6 +103,13 @@ function renderItems(items) {
       fix.addEventListener("click", () => startSupplement(item));
       row.appendChild(fix);
     } else {
+      const bonusBtn = document.createElement("button");
+      bonusBtn.textContent = item.is_bonus ? "ボーナスを戻す" : "ボーナス";
+      bonusBtn.addEventListener("click", async () => {
+        await apiFetch(`${API}/bonus/manual/${item.id}`, { method: "POST" });
+        load();
+      });
+      row.appendChild(bonusBtn);
       if (item.file_hash) {
         const edit = document.createElement("button");
         edit.textContent = "編集";
