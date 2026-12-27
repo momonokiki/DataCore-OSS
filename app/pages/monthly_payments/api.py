@@ -125,6 +125,7 @@ async def get_summary(
                 "amount": amount,
                 "is_bonus": bool(row.is_bonus),
                 "payment_line": row.payment_line,
+                "first_line": row.first_line,
             }
         )
 

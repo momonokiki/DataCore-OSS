@@ -167,6 +167,12 @@ marked AS (
   FROM base b
   LEFT JOIN addon_app_monthly_payments_bonus_marks bm ON bm.file_hash = b.file_hash
 )
-SELECT file_hash, transaction_at, total_amount, receipt_total, payment_amount, payment_line, is_bonus
+SELECT file_hash, transaction_at, total_amount, receipt_total, payment_amount, payment_line, is_bonus,
+  (SELECT l.line_text
+   FROM addon_l3_receipt_classify_exp_lines l
+   JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
+   WHERE r.file_hash = marked.file_hash
+   ORDER BY l.line_index
+   LIMIT 1) AS first_line
 FROM marked
 ORDER BY transaction_at NULLS LAST, file_hash;

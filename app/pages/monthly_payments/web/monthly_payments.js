@@ -74,7 +74,9 @@ function renderItems(items) {
     const main = document.createElement("span");
     main.className = "item-main";
     const label =
-      item.kind === "manual" ? `手入力 ${item.note || ""}` : "レシート";
+      item.kind === "manual"
+        ? `手入力 ${item.note || ""}`
+        : item.first_line || "レシート";
     main.textContent = `${fmtAt(item.paid_at)}　${label}${item.is_bonus ? "（ボーナス）" : ""}`;
     main.addEventListener("click", () => {
       if (item.kind === "receipt") showDetail(item.file_hash);
