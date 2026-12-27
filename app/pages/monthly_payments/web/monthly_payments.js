@@ -123,6 +123,7 @@ function renderItems(items) {
       const del = document.createElement("button");
       del.textContent = "削除";
       del.addEventListener("click", async () => {
+        if (!confirm("この手入力決済を削除しますか？")) return;
         await apiFetch(`${API}/manual/${item.id}`, { method: "DELETE" });
         load();
       });
