@@ -50,6 +50,7 @@ async function load() {
         ? `日時・金額が取れず合計に入っていないボーナス印が ${data.bonus_unknown_count} 枚あります`
         : "";
     renderItems(data.items || []);
+    renderUnextracted(data.unextracted_items || []);
   } catch (e) {
     if (e.message !== "unauthorized") {
       messageEl.textContent = `通信に失敗しました: ${e.message}`;
@@ -79,7 +80,7 @@ function renderItems(items) {
         : item.first_line || "レシート";
     main.textContent = `${fmtAt(item.paid_at)}　${label}${item.is_bonus ? "（ボーナス）" : ""}`;
     main.addEventListener("click", () => {
-      if (item.kind === "receipt") showDetail(item.file_hash);
+      if (item.kind === "receipt" || item.file_hash) showDetail(item.file_hash);
       else startEditManual(item);
     });
 
@@ -97,7 +98,17 @@ function renderItems(items) {
         load();
       });
       row.appendChild(btn);
+      const fix = document.createElement("button");
+      fix.textContent = "手入力で直す";
+      fix.addEventListener("click", () => startSupplement(item));
+      row.appendChild(fix);
     } else {
+      if (item.file_hash) {
+        const edit = document.createElement("button");
+        edit.textContent = "編集";
+        edit.addEventListener("click", () => startEditManual(item));
+        row.appendChild(edit);
+      }
       const del = document.createElement("button");
       del.textContent = "削除";
       del.addEventListener("click", async () => {
@@ -108,6 +119,48 @@ function renderItems(items) {
     }
     container.appendChild(row);
   });
+}
+
+function renderUnextracted(items) {
+  const container = document.getElementById("unextracted-items");
+  container.replaceChildren();
+  if (items.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "ありません。";
+    container.appendChild(p);
+    return;
+  }
+  items.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+    const main = document.createElement("span");
+    main.className = "item-main";
+    main.textContent = `${item.paid_at ? fmtAt(item.paid_at) : "日時不明"}　${item.first_line || "レシート"}`;
+    main.addEventListener("click", () => showDetail(item.file_hash));
+    const amount = document.createElement("span");
+    amount.className = "item-amount";
+    amount.textContent = yen(item.amount);
+    const btn = document.createElement("button");
+    btn.textContent = "手入力で補う";
+    btn.addEventListener("click", () => startSupplement(item));
+    row.append(main, amount, btn);
+    container.appendChild(row);
+  });
+}
+
+function startSupplement(item) {
+  resetManualForm();
+  document.getElementById("manual-file-hash").value = item.file_hash;
+  document.getElementById("manual-hash-label").textContent =
+    `レシート ${item.file_hash.slice(0, 8)} に紐付け`;
+  if (item.paid_at) {
+    document.getElementById("manual-at").value = String(item.paid_at).slice(0, 16);
+  }
+  if (item.amount) {
+    document.getElementById("manual-amount").value = item.amount;
+  }
+  document.getElementById("manual-amount").focus();
 }
 
 async function showDetail(fileHash) {
@@ -135,6 +188,10 @@ function startEditManual(item) {
   document.getElementById("manual-amount").value = item.amount;
   document.getElementById("manual-note").value = item.note || "";
   document.getElementById("manual-bonus").checked = !!item.is_bonus;
+  document.getElementById("manual-file-hash").value = item.file_hash || "";
+  document.getElementById("manual-hash-label").textContent = item.file_hash
+    ? `レシート ${item.file_hash.slice(0, 8)} に紐付け`
+    : "";
   document.getElementById("manual-save").textContent = "保存";
   document.getElementById("manual-cancel").hidden = false;
 }
@@ -145,6 +202,8 @@ function resetManualForm() {
   document.getElementById("manual-amount").value = "";
   document.getElementById("manual-note").value = "";
   document.getElementById("manual-bonus").checked = false;
+  document.getElementById("manual-file-hash").value = "";
+  document.getElementById("manual-hash-label").textContent = "";
   document.getElementById("manual-save").textContent = "追加";
   document.getElementById("manual-cancel").hidden = true;
 }
@@ -158,6 +217,7 @@ async function saveManual() {
     amount,
     note: document.getElementById("manual-note").value || null,
     is_bonus: document.getElementById("manual-bonus").checked,
+    file_hash: document.getElementById("manual-file-hash").value || null,
   };
   const path = editingManualId ? `${API}/manual/${editingManualId}` : `${API}/manual`;
   const method = editingManualId ? "PUT" : "POST";

@@ -61,6 +61,7 @@ class ManualIn(BaseModel):
     amount: int
     note: str | None = None
     is_bonus: bool = False
+    file_hash: str | None = None
 
 
 def _check_hash(file_hash: str) -> None:
@@ -98,12 +99,21 @@ async def get_summary(
     sql = AGGREGATE_SQL_PATH.read_text(encoding="utf-8")
     rows = list(await session.execute(text(sql)))
 
+    manual_rows = (
+        await session.execute(select(ManualEntry).order_by(ManualEntry.paid_at))
+    ).scalars().all()
+    # ハッシュの付いた手入力があるレシートは抽出結果を外し、手入力を優先する。
+    overridden = {e.file_hash for e in manual_rows if e.file_hash}
+
     items = []
+    unextracted_items = []
     executed = 0
     bonus_year_total = 0
     bonus_unknown_date = 0
     unextracted = 0
     for row in rows:
+        if row.file_hash in overridden:
+            continue
         at = row.transaction_at  # JST の壁時計（naive）
         amount = row.total_amount
         if at is not None and at.year == month_start.year and row.is_bonus:
@@ -114,6 +124,14 @@ async def get_summary(
             # 金額だけ取れない分は、その月の分として数える。
             if at is None or month_start <= at.date() < month_end:
                 unextracted += 1
+                unextracted_items.append(
+                    {
+                        "file_hash": row.file_hash,
+                        "paid_at": at.isoformat() if at else None,
+                        "amount": amount,
+                        "first_line": row.first_line,
+                    }
+                )
             continue
         if not (month_start <= at.date() < month_end):
             continue
@@ -131,11 +149,6 @@ async def get_summary(
             }
         )
 
-    manual_rows = (
-        await session.execute(
-            select(ManualEntry).order_by(ManualEntry.paid_at)
-        )
-    ).scalars().all()
     for entry in manual_rows:
         at = entry.paid_at
         if at.year == month_start.year and entry.is_bonus:
@@ -151,11 +164,14 @@ async def get_summary(
                     "amount": entry.amount,
                     "is_bonus": bool(entry.is_bonus),
                     "note": entry.note,
+                    "file_hash": entry.file_hash,
                 }
             )
 
     # ボーナス印が付いているが日時・金額が取れない分
     for row in rows:
+        if row.file_hash in overridden:
+            continue
         if row.is_bonus and (row.transaction_at is None or row.total_amount is None):
             bonus_unknown_date += 1
 
@@ -171,6 +187,7 @@ async def get_summary(
         "bonus_year_total": bonus_year_total,
         "bonus_unknown_count": bonus_unknown_date,
         "unextracted_count": unextracted,
+        "unextracted_items": unextracted_items,
         "items": items,
     }
 
@@ -217,11 +234,14 @@ async def create_manual(
     user_id: str = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_db_session),
 ):
+    if body.file_hash:
+        _check_hash(body.file_hash)
     entry = ManualEntry(
         paid_at=body.paid_at,
         amount=body.amount,
         note=body.note,
         is_bonus=body.is_bonus,
+        file_hash=body.file_hash,
     )
     session.add(entry)
     await session.commit()
@@ -239,10 +259,13 @@ async def update_manual(
     entry = await session.get(ManualEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="not found")
+    if body.file_hash:
+        _check_hash(body.file_hash)
     entry.paid_at = body.paid_at
     entry.amount = body.amount
     entry.note = body.note
     entry.is_bonus = body.is_bonus
+    entry.file_hash = body.file_hash
     await session.commit()
     return {"id": entry.id}
 

@@ -43,3 +43,7 @@ class ManualEntry(Base, TimestampMixin):
     is_bonus: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
+    # レシートに紐付く手入力は、抽出不足の補いと訂正を兼ねる。
+    # ハッシュの付いた手入力があるレシートは、集計APIが抽出結果を
+    # 外して手入力を優先する。
+    file_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

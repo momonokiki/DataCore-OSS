@@ -68,6 +68,8 @@
       <label><input type="checkbox" id="manual-bonus"> ボーナス払い</label>
       <button id="manual-save" class="primary">追加</button>
       <button id="manual-cancel" hidden>編集をやめる</button>
+      <input type="hidden" id="manual-file-hash">
+      <span class="muted" id="manual-hash-label"></span>
     </div>
   </section>
 
@@ -75,6 +77,11 @@
     <h2>決済一覧</h2>
     <p class="error" id="message"></p>
     <div id="items"></div>
+  </section>
+
+  <section class="card">
+    <h2>抽出不足（未計上）</h2>
+    <div id="unextracted-items"></div>
   </section>
 
   <section class="card" id="detail-card" hidden>
