@@ -180,8 +180,8 @@ async function showDetail(fileHash) {
   const card = document.getElementById("detail-card");
   card.hidden = false;
   const img = document.getElementById("detail-image");
-  img.src = `${API}/image/${fileHash}?preview=1`;
-  img.onclick = () => window.open(`${API}/image/${fileHash}`, "_blank");
+  img.src = `/api/v1/files/${fileHash}/image?preview=1`;
+  img.onclick = () => window.open(`/api/v1/files/${fileHash}/image`, "_blank");
   const res = await apiFetch(`${API}/detail/${fileHash}`);
   const linesEl = document.getElementById("detail-lines");
   if (!res.ok) {

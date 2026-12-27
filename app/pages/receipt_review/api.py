@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.auth import get_current_user_id
 from app.infrastructure.db.session import get_db_session
-from app.infrastructure.storage import LocalStorageAdapter
 
 router = APIRouter(
     prefix="/api/v1/addon-app/receipt-review", tags=["addon_app_receipt_review"]
@@ -43,7 +42,6 @@ WHERE r.file_hash = :file_hash
 ORDER BY l.line_index
 """
 
-MIME_SQL = "SELECT mime_type FROM l1_files WHERE file_hash = :file_hash"
 
 # OCR 全文に検索語を含むレシートを引く（店名検索など、レシート単位）。
 SEARCH_SQL = """
@@ -121,25 +119,3 @@ async def search_receipts(
     response.headers["Cache-Control"] = "private, no-cache"
     return {"file_hashes": [row.file_hash for row in result]}
 
-
-@router.get("/image/{file_hash}")
-async def get_receipt_image(
-    file_hash: str,
-    user_id: str = Depends(get_current_user_id),
-    session: AsyncSession = Depends(get_db_session),
-):
-    """L1 の原本画像をハッシュで返す。"""
-    _check_hash(file_hash)
-    mime_row = (
-        await session.execute(text(MIME_SQL), {"file_hash": file_hash})
-    ).first()
-    if mime_row is None or not (mime_row.mime_type or "").startswith("image/"):
-        raise HTTPException(status_code=404, detail="not found")
-    content = await LocalStorageAdapter().load(file_hash)
-    if content is None:
-        raise HTTPException(status_code=404, detail="not found")
-    return Response(
-        content=content,
-        media_type=mime_row.mime_type,
-        headers={"Cache-Control": "private, no-cache"},
-    )
