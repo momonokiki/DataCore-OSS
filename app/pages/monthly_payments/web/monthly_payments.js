@@ -99,7 +99,7 @@ function renderItems(items) {
       });
       row.appendChild(btn);
       const fix = document.createElement("button");
-      fix.textContent = "手入力で直す";
+      fix.textContent = "修正";
       fix.addEventListener("click", () => startSupplement(item));
       row.appendChild(fix);
     } else {
@@ -110,12 +110,12 @@ function renderItems(items) {
         load();
       });
       row.appendChild(bonusBtn);
-      if (item.file_hash) {
-        const edit = document.createElement("button");
-        edit.textContent = "編集";
-        edit.addEventListener("click", () => startEditManual(item));
-        row.appendChild(edit);
-      }
+      const edit = document.createElement("button");
+      // レシートがあるものは「修正」、手書きだけのものは「編集」。
+      // 人の意図は同じでも、内部の区別を名前で残しておく。
+      edit.textContent = item.file_hash ? "修正" : "編集";
+      edit.addEventListener("click", () => startEditManual(item));
+      row.appendChild(edit);
       const del = document.createElement("button");
       del.textContent = "削除";
       del.addEventListener("click", async () => {

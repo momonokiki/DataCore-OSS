@@ -146,9 +146,19 @@ async def get_summary(
     sql = AGGREGATE_SQL_PATH.read_text(encoding="utf-8")
     rows = list(await session.execute(text(sql)))
 
-    manual_rows = (
-        await session.execute(select(ManualEntry).order_by(ManualEntry.paid_at))
+    manual_rows_all = (
+        await session.execute(select(ManualEntry).order_by(ManualEntry.id))
     ).scalars().all()
+    # 同じハッシュの手入力が重なっていたら、最新の1件だけを有効にする。
+    latest_by_hash = {}
+    for entry in manual_rows_all:
+        if entry.file_hash:
+            latest_by_hash[entry.file_hash] = entry.id
+    manual_rows = [
+        e
+        for e in manual_rows_all
+        if not e.file_hash or latest_by_hash[e.file_hash] == e.id
+    ]
     # ハッシュの付いた手入力があるレシートは抽出結果を外し、手入力を優先する。
     overridden = {e.file_hash for e in manual_rows if e.file_hash}
     bonus_hashes, bonus_manual = await _bonus_states(session, manual_rows)
@@ -304,6 +314,16 @@ async def create_manual(
 ):
     if body.file_hash:
         _check_hash(body.file_hash)
+        existing = (
+            await session.execute(
+                select(ManualEntry)
+                .where(ManualEntry.file_hash == body.file_hash)
+                .order_by(ManualEntry.id.desc())
+            )
+        ).scalars().first()
+        if existing is not None:
+            # 同じレシートの手入力は1件だけに保ち、既存を更新する。
+            return await update_manual(existing.id, body, user_id, session)
     entry = ManualEntry(
         paid_at=body.paid_at,
         amount=body.amount,
