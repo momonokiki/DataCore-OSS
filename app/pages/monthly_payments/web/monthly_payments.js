@@ -74,11 +74,15 @@ function renderItems(items) {
 
     const main = document.createElement("span");
     main.className = "item-main";
+    // 名前の列と印の列を分ける。手入力で入れ替えても
+    // 元のレシートの最初の行が名前として残る。
     const label =
-      item.kind === "manual"
-        ? `手入力 ${item.note || ""}`
-        : item.first_line || "レシート";
-    main.textContent = `${fmtAt(item.paid_at)}　${label}${item.is_bonus ? "（ボーナス）" : ""}`;
+      item.first_line || item.note || (item.kind === "manual" ? "手入力" : "レシート");
+    const marks = [];
+    if (item.kind === "manual") marks.push(item.file_hash ? "修正" : "手入力");
+    if (item.kind === "manual" && item.note && item.first_line) marks.push(item.note);
+    if (item.is_bonus) marks.push("ボーナス");
+    main.textContent = `${fmtAt(item.paid_at)}　${label}${marks.length ? `（${marks.join("・")}）` : ""}`;
     main.addEventListener("click", () => {
       if (item.kind === "receipt" || item.file_hash) showDetail(item.file_hash);
       else startEditManual(item);
@@ -99,7 +103,7 @@ function renderItems(items) {
       });
       row.appendChild(btn);
       const fix = document.createElement("button");
-      fix.textContent = "手入力で直す";
+      fix.textContent = "修正";
       fix.addEventListener("click", () => startSupplement(item));
       row.appendChild(fix);
     } else {
@@ -110,15 +114,16 @@ function renderItems(items) {
         load();
       });
       row.appendChild(bonusBtn);
-      if (item.file_hash) {
-        const edit = document.createElement("button");
-        edit.textContent = "編集";
-        edit.addEventListener("click", () => startEditManual(item));
-        row.appendChild(edit);
-      }
+      const edit = document.createElement("button");
+      // レシートがあるものは「修正」、手書きだけのものは「編集」。
+      // 人の意図は同じでも、内部の区別を名前で残しておく。
+      edit.textContent = item.file_hash ? "修正" : "編集";
+      edit.addEventListener("click", () => startEditManual(item));
+      row.appendChild(edit);
       const del = document.createElement("button");
       del.textContent = "削除";
       del.addEventListener("click", async () => {
+        if (!confirm("この手入力決済を削除しますか？")) return;
         await apiFetch(`${API}/manual/${item.id}`, { method: "DELETE" });
         load();
       });
@@ -168,6 +173,7 @@ function startSupplement(item) {
     document.getElementById("manual-amount").value = item.amount;
   }
   document.getElementById("manual-amount").focus();
+  showDetail(item.file_hash);
 }
 
 async function showDetail(fileHash) {
@@ -201,6 +207,7 @@ function startEditManual(item) {
     : "";
   document.getElementById("manual-save").textContent = "保存";
   document.getElementById("manual-cancel").hidden = false;
+  if (item.file_hash) showDetail(item.file_hash);
 }
 
 function resetManualForm() {
@@ -220,7 +227,7 @@ async function saveManual() {
   const amount = Number(document.getElementById("manual-amount").value);
   if (!at || !amount) return;
   const body = {
-    paid_at: new Date(at).toISOString(),
+    paid_at: `${at}:00+09:00`,
     amount,
     note: document.getElementById("manual-note").value || null,
     is_bonus: document.getElementById("manual-bonus").checked,

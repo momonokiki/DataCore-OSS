@@ -9,7 +9,7 @@
 
 import io
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -84,6 +84,16 @@ def _parse_month(month: str | None) -> date:
     return date(now.year, now.month, 1)
 
 
+JST = timezone(timedelta(hours=9))
+
+
+def _to_jst(at: datetime) -> datetime:
+    """手入力の日時をJSTの壁時計へ直す。印が無ければJSTとして扱う。"""
+    if at.tzinfo is None:
+        return at
+    return at.astimezone(JST).replace(tzinfo=None)
+
+
 def _next_month(month: date) -> date:
     if month.month == 12:
         return date(month.year + 1, 1, 1)
@@ -146,11 +156,22 @@ async def get_summary(
     sql = AGGREGATE_SQL_PATH.read_text(encoding="utf-8")
     rows = list(await session.execute(text(sql)))
 
-    manual_rows = (
-        await session.execute(select(ManualEntry).order_by(ManualEntry.paid_at))
+    manual_rows_all = (
+        await session.execute(select(ManualEntry).order_by(ManualEntry.id))
     ).scalars().all()
+    # 同じハッシュの手入力が重なっていたら、最新の1件だけを有効にする。
+    latest_by_hash = {}
+    for entry in manual_rows_all:
+        if entry.file_hash:
+            latest_by_hash[entry.file_hash] = entry.id
+    manual_rows = [
+        e
+        for e in manual_rows_all
+        if not e.file_hash or latest_by_hash[e.file_hash] == e.id
+    ]
     # ハッシュの付いた手入力があるレシートは抽出結果を外し、手入力を優先する。
     overridden = {e.file_hash for e in manual_rows if e.file_hash}
+    first_line_by_hash = {row.file_hash: row.first_line for row in rows}
     bonus_hashes, bonus_manual = await _bonus_states(session, manual_rows)
 
     items = []
@@ -198,7 +219,7 @@ async def get_summary(
         )
 
     for entry in manual_rows:
-        at = entry.paid_at
+        at = _to_jst(entry.paid_at)
         if at.year == month_start.year and entry.id in bonus_manual:
             bonus_year_total += entry.amount
         if month_start <= at.date() < month_end:
@@ -212,6 +233,9 @@ async def get_summary(
                     "amount": entry.amount,
                     "is_bonus": entry.id in bonus_manual,
                     "note": entry.note,
+                    "first_line": first_line_by_hash.get(entry.file_hash)
+                    if entry.file_hash
+                    else None,
                     "file_hash": entry.file_hash,
                 }
             )
@@ -304,6 +328,16 @@ async def create_manual(
 ):
     if body.file_hash:
         _check_hash(body.file_hash)
+        existing = (
+            await session.execute(
+                select(ManualEntry)
+                .where(ManualEntry.file_hash == body.file_hash)
+                .order_by(ManualEntry.id.desc())
+            )
+        ).scalars().first()
+        if existing is not None:
+            # 同じレシートの手入力は1件だけに保ち、既存を更新する。
+            return await update_manual(existing.id, body, user_id, session)
     entry = ManualEntry(
         paid_at=body.paid_at,
         amount=body.amount,
