@@ -1,0 +1,230 @@
+// 今月の決済（ニアリアルタイム）
+// レシートだけを材料に、執行済み（仮）と目標、今年のボーナス分、一覧を出す。
+// 認証は httpOnly Cookie で自動で付くため、JS はトークンを扱わない。
+
+const API = "/api/v1/addon-app/monthly-payments";
+let currentMonth = null; // "YYYY-MM"
+let editingManualId = null;
+
+function yen(n) {
+  if (n === null || n === undefined) return "―";
+  return Number(n).toLocaleString("ja-JP") + "円";
+}
+
+function fmtAt(iso) {
+  return String(iso).replace("T", " ").slice(0, 16);
+}
+
+function shiftMonth(month, delta) {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+async function load() {
+  const messageEl = document.getElementById("message");
+  messageEl.textContent = "";
+  try {
+    const q = currentMonth ? `?month=${currentMonth}` : "";
+    const res = await apiFetch(`${API}/summary${q}`);
+    if (!res.ok) {
+      messageEl.textContent = `取得に失敗しました (Status ${res.status})`;
+      return;
+    }
+    const data = await res.json();
+    currentMonth = data.month;
+    document.getElementById("month-label").textContent = data.month;
+    document.getElementById("executed").textContent = yen(data.executed_amount);
+    document.getElementById("target").textContent = yen(data.target_amount);
+    document.getElementById("remaining").textContent =
+      data.target_amount === null
+        ? "―"
+        : yen(data.target_amount - data.executed_amount);
+    document.getElementById("bonus-year").textContent = yen(data.bonus_year_total);
+    document.getElementById("unextracted").textContent =
+      data.unextracted_count > 0
+        ? `抽出不足で未計上のレシートが ${data.unextracted_count} 枚あります`
+        : "";
+    document.getElementById("bonus-unknown").textContent =
+      data.bonus_unknown_count > 0
+        ? `日時・金額が取れず合計に入っていないボーナス印が ${data.bonus_unknown_count} 枚あります`
+        : "";
+    renderItems(data.items || []);
+  } catch (e) {
+    if (e.message !== "unauthorized") {
+      messageEl.textContent = `通信に失敗しました: ${e.message}`;
+    }
+  }
+}
+
+function renderItems(items) {
+  const container = document.getElementById("items");
+  container.replaceChildren();
+  if (items.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "この月の決済はありません。";
+    container.appendChild(p);
+    return;
+  }
+  items.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "item-row" + (item.is_bonus ? " item-bonus" : "");
+
+    const main = document.createElement("span");
+    main.className = "item-main";
+    const label =
+      item.kind === "manual" ? `手入力 ${item.note || ""}` : "レシート";
+    main.textContent = `${fmtAt(item.paid_at)}　${label}${item.is_bonus ? "（ボーナス）" : ""}`;
+    main.addEventListener("click", () => {
+      if (item.kind === "receipt") showDetail(item.file_hash);
+      else startEditManual(item);
+    });
+
+    const amount = document.createElement("span");
+    amount.className = "item-amount";
+    amount.textContent = yen(item.amount);
+
+    row.append(main, amount);
+
+    if (item.kind === "receipt") {
+      const btn = document.createElement("button");
+      btn.textContent = item.is_bonus ? "ボーナスを戻す" : "ボーナス";
+      btn.addEventListener("click", async () => {
+        await apiFetch(`${API}/bonus/${item.file_hash}`, { method: "POST" });
+        load();
+      });
+      row.appendChild(btn);
+    } else {
+      const del = document.createElement("button");
+      del.textContent = "削除";
+      del.addEventListener("click", async () => {
+        await apiFetch(`${API}/manual/${item.id}`, { method: "DELETE" });
+        load();
+      });
+      row.appendChild(del);
+    }
+    container.appendChild(row);
+  });
+}
+
+async function showDetail(fileHash) {
+  const card = document.getElementById("detail-card");
+  card.hidden = false;
+  document.getElementById("detail-image").src = `${API}/image/${fileHash}`;
+  const res = await apiFetch(`${API}/detail/${fileHash}`);
+  const linesEl = document.getElementById("detail-lines");
+  if (!res.ok) {
+    linesEl.textContent = `OCR結果の取得に失敗しました (Status ${res.status})`;
+    return;
+  }
+  const data = await res.json();
+  linesEl.textContent = (data.lines || [])
+    .map((l) => l.line_text + (l.spans ? `\n  [${l.spans}]` : ""))
+    .join("\n");
+  card.scrollIntoView();
+}
+
+function startEditManual(item) {
+  editingManualId = item.id;
+  document.getElementById("manual-at").value = String(item.paid_at).slice(0, 16);
+  document.getElementById("manual-amount").value = item.amount;
+  document.getElementById("manual-note").value = item.note || "";
+  document.getElementById("manual-bonus").checked = !!item.is_bonus;
+  document.getElementById("manual-save").textContent = "保存";
+  document.getElementById("manual-cancel").hidden = false;
+}
+
+function resetManualForm() {
+  editingManualId = null;
+  document.getElementById("manual-at").value = "";
+  document.getElementById("manual-amount").value = "";
+  document.getElementById("manual-note").value = "";
+  document.getElementById("manual-bonus").checked = false;
+  document.getElementById("manual-save").textContent = "追加";
+  document.getElementById("manual-cancel").hidden = true;
+}
+
+async function saveManual() {
+  const at = document.getElementById("manual-at").value;
+  const amount = Number(document.getElementById("manual-amount").value);
+  if (!at || !amount) return;
+  const body = {
+    paid_at: new Date(at).toISOString(),
+    amount,
+    note: document.getElementById("manual-note").value || null,
+    is_bonus: document.getElementById("manual-bonus").checked,
+  };
+  const path = editingManualId ? `${API}/manual/${editingManualId}` : `${API}/manual`;
+  const method = editingManualId ? "PUT" : "POST";
+  await apiFetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  resetManualForm();
+  load();
+}
+
+async function saveTarget() {
+  const amount = Number(document.getElementById("target-input").value);
+  if (!amount || !currentMonth) return;
+  await apiFetch(`${API}/target`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ month: currentMonth, target_amount: amount }),
+  });
+  load();
+}
+
+async function uploadFiles() {
+  const fileInput = document.getElementById("upload-files");
+  const button = document.getElementById("upload-button");
+  const messageEl = document.getElementById("upload-message");
+  if (!fileInput.files || fileInput.files.length === 0) {
+    messageEl.textContent = "ファイルを選択してください。";
+    return;
+  }
+  const formData = new FormData();
+  for (const file of fileInput.files) {
+    formData.append("files", file, file.name);
+  }
+  button.disabled = true;
+  button.textContent = "アップロード中…";
+  try {
+    const res = await apiFetch("/api/v1/ingest?trigger_pipeline=true", {
+      method: "POST",
+      body: formData,
+    });
+    messageEl.textContent = res.ok
+      ? "受け付けました。処理が終わったら再読み込みしてください。"
+      : `アップロードに失敗しました (Status ${res.status})`;
+    if (res.ok) fileInput.value = "";
+  } catch (e) {
+    if (e.message !== "unauthorized") {
+      messageEl.textContent = `通信エラー: ${e.message}`;
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = "選択したファイルをアップロード";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  load();
+  document.getElementById("prev-month").addEventListener("click", () => {
+    currentMonth = shiftMonth(currentMonth, -1);
+    load();
+  });
+  document.getElementById("next-month").addEventListener("click", () => {
+    currentMonth = shiftMonth(currentMonth, 1);
+    load();
+  });
+  document.getElementById("target-save").addEventListener("click", saveTarget);
+  document.getElementById("manual-save").addEventListener("click", saveManual);
+  document.getElementById("manual-cancel").addEventListener("click", resetManualForm);
+  document.getElementById("upload-button").addEventListener("click", uploadFiles);
+  document.getElementById("detail-close").addEventListener("click", () => {
+    document.getElementById("detail-card").hidden = true;
+  });
+});

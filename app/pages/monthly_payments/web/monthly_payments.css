@@ -1,0 +1,61 @@
+.month-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.big-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.25rem 0;
+}
+
+.big-row strong {
+  font-size: 1.4rem;
+}
+
+.target-form,
+.manual-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.target-form input,
+.manual-form input {
+  flex: 1 1 8rem;
+}
+
+.item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border, #ddd);
+}
+
+.item-main {
+  cursor: pointer;
+  flex: 1;
+}
+
+.item-amount {
+  font-weight: bold;
+}
+
+.item-bonus {
+  opacity: 0.6;
+}
+
+#detail-image {
+  max-width: 100%;
+}
+
+#detail-lines {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
