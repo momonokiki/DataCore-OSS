@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>今月の決済 | DataCore</title>
+<link rel="stylesheet" href="/web/common.css">
+<link rel="stylesheet" href="monthly_payments.css">
+</head>
+<body>
+<header class="site-header">
+  <button id="menu-button" aria-label="メニュー">☰</button>
+  <div class="site-title">DataCore</div>
+  <nav class="site-nav"><!-- common.js が宣言一覧から組み立てる --></nav>
+  <div class="header-spacer"></div>
+  <button id="logout-button">ログアウト</button>
+</header>
+
+<main class="page">
+  <h1>今月の決済</h1>
+
+  <section class="card">
+    <div class="month-row">
+      <button id="prev-month">← 前月</button>
+      <span id="month-label">―</span>
+      <button id="next-month">次月 →</button>
+    </div>
+    <div class="big-row">
+      <span>執行済み（仮）</span>
+      <strong id="executed">―</strong>
+    </div>
+    <div class="big-row">
+      <span>目標</span>
+      <strong id="target">―</strong>
+    </div>
+    <div class="big-row">
+      <span>残り</span>
+      <strong id="remaining">―</strong>
+    </div>
+    <div class="target-form">
+      <input type="number" id="target-input" placeholder="目標額（円）" inputmode="numeric">
+      <button id="target-save" class="primary">目標を保存</button>
+    </div>
+    <p class="muted" id="unextracted"></p>
+  </section>
+
+  <section class="card">
+    <div class="big-row">
+      <span>今年のボーナス決済分</span>
+      <strong id="bonus-year">―</strong>
+    </div>
+    <p class="muted" id="bonus-unknown"></p>
+  </section>
+
+  <section class="card">
+    <h2>レシートをアップロード</h2>
+    <input type="file" id="upload-files" multiple accept="image/*,.pdf">
+    <button id="upload-button" class="primary wide">選択したファイルをアップロード</button>
+    <p class="muted" id="upload-message"></p>
+  </section>
+
+  <section class="card">
+    <h2>手入力決済</h2>
+    <div class="manual-form">
+      <input type="datetime-local" id="manual-at">
+      <input type="number" id="manual-amount" placeholder="金額（円）" inputmode="numeric">
+      <input type="text" id="manual-note" placeholder="メモ">
+      <label><input type="checkbox" id="manual-bonus"> ボーナス払い</label>
+      <button id="manual-save" class="primary">追加</button>
+      <button id="manual-cancel" hidden>編集をやめる</button>
+      <input type="hidden" id="manual-file-hash">
+      <span class="muted" id="manual-hash-label"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>決済一覧</h2>
+    <p class="error" id="message"></p>
+    <div id="items"></div>
+  </section>
+
+  <section class="card">
+    <h2>抽出不足（未計上）</h2>
+    <div id="unextracted-items"></div>
+  </section>
+
+  <section class="card" id="detail-card" hidden>
+    <h2>レシート</h2>
+    <img id="detail-image" alt="レシート画像">
+    <pre id="detail-lines"></pre>
+    <button id="detail-close">閉じる</button>
+  </section>
+</main>
+
+<script src="/web/common.js"></script>
+<script src="monthly_payments.js"></script>
+</body>
+</html>
