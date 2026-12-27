@@ -4,23 +4,20 @@
 決済分、各決済の一覧を返す。明細突合は含まない（月締めは別）。
 集計は仮の値で、抽出不足の枚数を一緒に出す。
 
-画像をハッシュで引く口はレシート確認と同じく当面この束の中に置く。
+画像は共通API /api/v1/files/{file_hash}/image を使う。
 """
 
-import io
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.auth import get_current_user_id
 from app.infrastructure.db.session import get_db_session
-from app.infrastructure.storage import LocalStorageAdapter
 from app.pages.monthly_payments.models import (
     BonusEvent,
     BonusMark,
@@ -51,9 +48,6 @@ JOIN addon_l3_receipt_classify_exp_runs r ON r.id = l.run_id
 WHERE r.file_hash = :file_hash
 ORDER BY l.line_index
 """
-
-MIME_SQL = "SELECT mime_type FROM l1_files WHERE file_hash = :file_hash"
-
 
 class TargetIn(BaseModel):
     month: str
@@ -416,57 +410,3 @@ async def get_detail(
     response.headers["Cache-Control"] = "private, no-cache"
     return {"file_hash": file_hash, "lines": lines}
 
-
-def _make_preview(content: bytes, max_width: int = 1080) -> bytes:
-    """幅 max_width へ縮小した JPEG を作る。原本は変えない。"""
-    from PIL import Image, ImageOps
-
-    with Image.open(io.BytesIO(content)) as image:
-        image = ImageOps.exif_transpose(image)
-        if image.width > max_width:
-            height = round(image.height * max_width / image.width)
-            image = image.resize((max_width, height), Image.LANCZOS)
-        if image.mode not in ("RGB", "L"):
-            image = image.convert("RGB")
-        out = io.BytesIO()
-        image.save(out, format="JPEG", quality=80)
-        return out.getvalue()
-
-
-@router.get("/image/{file_hash}")
-async def get_image(
-    file_hash: str,
-    request: Request,
-    preview: bool = False,
-    user_id: str = Depends(get_current_user_id),
-    session: AsyncSession = Depends(get_db_session),
-):
-    """L1 の原本画像をハッシュで返す。preview=1 で縮小版を返す。
-
-    URL がハッシュそのもので中身が変わらないため、ブラウザに
-    長くキャッシュさせる。
-    """
-    _check_hash(file_hash)
-    etag = f'"{file_hash}-{"preview" if preview else "original"}"'
-    headers = {
-        "Cache-Control": "private, max-age=31536000, immutable",
-        "ETag": etag,
-    }
-    if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers=headers)
-    mime_row = (
-        await session.execute(text(MIME_SQL), {"file_hash": file_hash})
-    ).first()
-    if mime_row is None or not (mime_row.mime_type or "").startswith("image/"):
-        raise HTTPException(status_code=404, detail="not found")
-    content = await LocalStorageAdapter().load(file_hash)
-    if content is None:
-        raise HTTPException(status_code=404, detail="not found")
-    if preview:
-        try:
-            content = await run_in_threadpool(_make_preview, content)
-        except Exception:
-            pass  # 縮小に失敗したら原本を返す
-        else:
-            return Response(content=content, media_type="image/jpeg", headers=headers)
-    return Response(content=content, media_type=mime_row.mime_type, headers=headers)

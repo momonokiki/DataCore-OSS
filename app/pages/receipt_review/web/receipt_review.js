@@ -57,7 +57,7 @@ async function render() {
 
   const img = el("receipt-image");
   img.classList.remove("zoomed");
-  img.src = API + "/image/" + item.file_hash;
+  img.src = "/api/v1/files/" + item.file_hash + "/image?preview=1";
 
   const rows = [
     ["区分", item.status],
