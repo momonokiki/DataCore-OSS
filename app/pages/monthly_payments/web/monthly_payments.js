@@ -74,11 +74,15 @@ function renderItems(items) {
 
     const main = document.createElement("span");
     main.className = "item-main";
+    // 名前の列と印の列を分ける。手入力で入れ替えても
+    // 元のレシートの最初の行が名前として残る。
     const label =
-      item.kind === "manual"
-        ? `手入力 ${item.note || ""}`
-        : item.first_line || "レシート";
-    main.textContent = `${fmtAt(item.paid_at)}　${label}${item.is_bonus ? "（ボーナス）" : ""}`;
+      item.first_line || item.note || (item.kind === "manual" ? "手入力" : "レシート");
+    const marks = [];
+    if (item.kind === "manual") marks.push(item.file_hash ? "修正" : "手入力");
+    if (item.kind === "manual" && item.note && item.first_line) marks.push(item.note);
+    if (item.is_bonus) marks.push("ボーナス");
+    main.textContent = `${fmtAt(item.paid_at)}　${label}${marks.length ? `（${marks.join("・")}）` : ""}`;
     main.addEventListener("click", () => {
       if (item.kind === "receipt" || item.file_hash) showDetail(item.file_hash);
       else startEditManual(item);

@@ -171,6 +171,7 @@ async def get_summary(
     ]
     # ハッシュの付いた手入力があるレシートは抽出結果を外し、手入力を優先する。
     overridden = {e.file_hash for e in manual_rows if e.file_hash}
+    first_line_by_hash = {row.file_hash: row.first_line for row in rows}
     bonus_hashes, bonus_manual = await _bonus_states(session, manual_rows)
 
     items = []
@@ -232,6 +233,9 @@ async def get_summary(
                     "amount": entry.amount,
                     "is_bonus": entry.id in bonus_manual,
                     "note": entry.note,
+                    "first_line": first_line_by_hash.get(entry.file_hash)
+                    if entry.file_hash
+                    else None,
                     "file_hash": entry.file_hash,
                 }
             )
