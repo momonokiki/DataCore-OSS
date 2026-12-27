@@ -206,6 +206,7 @@ function startEditManual(item) {
     : "";
   document.getElementById("manual-save").textContent = "保存";
   document.getElementById("manual-cancel").hidden = false;
+  if (item.file_hash) showDetail(item.file_hash);
 }
 
 function resetManualForm() {
