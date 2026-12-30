@@ -15,8 +15,8 @@ from app.api.routes.auth import get_current_user_id
 # ロガーの初期化
 logger = logging.getLogger("datacore.gpx")
 
-# GPX滞在検出専用のCeleryタスクをインポート
-from app.tasks import extract_gpx_stays_task
+# GPX専用のCeleryタスクをインポート
+from app.tasks import extract_gpx_points_task, extract_gpx_stays_task
 
 router = APIRouter(prefix="/api/v1", tags=["gpx"])
 
@@ -40,7 +40,7 @@ async def ingest_gpx(
 ) -> GpxBatchResponse:
     """
     GPXファイルを受け付け、L1 CASに保存（重複排除）し、
-    滞在検出パイプライン（Celery）を直接非同期キックする。
+    滞在検出と点抽出のパイプライン（Celery）を直接非同期キックする。
     """
     try:
         user_uuid = uuid.UUID(user_id)
@@ -72,17 +72,18 @@ async def ingest_gpx(
             if file_hash:
                 file_hashes.append(file_hash)
 
-        # 3. ハッシュ駆動でGPX滞在検出タスクをダイレクトにキック
+        # 3. ハッシュ駆動でGPX滞在検出と点抽出のタスクをダイレクトにキック
         if file_hashes:
             for file_hash in file_hashes:
-                # 重厚なAIやOCRを経由せず、直接GPX専用の滞在検出タスクにトス
+                # 重厚なAIやOCRを経由せず、直接GPX専用タスクにトス
                 extract_gpx_stays_task.delay(file_hash)
-                logger.info(f"[FastAPI GPX API] Stay extraction pipeline triggered for user_id={user_id}, file_hash={file_hash}")
+                extract_gpx_points_task.delay(file_hash)
+                logger.info(f"[FastAPI GPX API] Stay and point extraction pipelines triggered for user_id={user_id}, file_hash={file_hash}")
 
         return GpxBatchResponse(
             user_id=str(user_uuid),
             files=response_files,
-            message=f"Ingested {len(file_hashes)} GPX file(s). Stay extraction pipeline triggered on Celery."
+            message=f"Ingested {len(file_hashes)} GPX file(s). Stay and point extraction pipelines triggered on Celery."
         )
 
     except Exception as e:
