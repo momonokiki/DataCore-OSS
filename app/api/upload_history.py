@@ -39,6 +39,7 @@ logger = logging.getLogger("datacore.upload_history")
 ADDON_FILE_MODELS: dict[str, tuple[str, str]] = {
     "finunce_parser": ("金融明細", "AccountStatement"),
     "gpx_stay": ("GPX滞在", "GpxStay"),
+    "gpx_points": ("GPX点", "GpxPoint"),
     "receipt": ("レシート", "ReceiptTotal"),
     "receipt_classify_exp": ("レシート分類実験", "ReceiptClassifyExpRun"),
     "yomitoku_layout": ("Yomitokuレイアウト", "YomitokuLayoutRun"),
