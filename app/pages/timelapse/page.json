@@ -7,10 +7,7 @@
       "table": "addon_l3_gpx_stays"
     },
     {
-      "table": "addon_l3_receipt_classify_exp_lines"
-    },
-    {
-      "table": "addon_l3_receipt_classify_exp_spans"
+      "view": "v_receipt_extracted"
     }
   ]
 }
