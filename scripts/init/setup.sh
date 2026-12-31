@@ -79,7 +79,7 @@ cmd_setup() {
     echo ""
     echo "=== すべての初期化が完了しました！ DataCore 稼働中 ==="
 
-    echo "Web UI   : http://localhost:$(get_env WEBUI_PORT 3000)"
+    echo "Web UI   : http://localhost:$(get_env WEB_PORT 8000)"
     echo "API Docs : http://localhost:$(get_env WEB_PORT 8000)/docs"
     echo "Flower   : http://localhost:$(get_env FLOWER_PORT 5555)"
     echo "Metabase : ./init.sh up --analytics で起動"

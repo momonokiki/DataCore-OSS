@@ -69,7 +69,6 @@ cmd_env() {
     local port_defs=(
         "POSTGRES_PORT:5432"
         "FLOWER_PORT:5555"
-        "WEBUI_PORT:3000"
         "WEB_PORT:8000"
         "METABASE_PORT:3001"
     )
