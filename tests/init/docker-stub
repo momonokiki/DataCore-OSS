@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# docker のスタブ。呼ばれた引数を記録し、決められた終了コードを返す。
+# FAIL_MATCH を含む呼び出しでは終了コード1を返す。
+echo "docker $*" >> "$DOCKER_LOG"
+if [ -n "${FAIL_MATCH:-}" ] && [[ "$*" == *"$FAIL_MATCH"* ]]; then
+    echo "stub: forced failure: $*" >&2
+    exit 1
+fi
+exit 0

@@ -121,8 +121,8 @@ services:
       dockerfile: Dockerfile
     command: uvicorn app.main:app --host ${FASTAPI_HOST:-0.0.0.0} --port 8000
     ports:
-      # 既定はローカル限定。WebUIからのAPI呼び出しはDocker内部ネットワークで完結。
-      # 外部ツールやLAN内の別端末から直接呼ぶ場合は .env で API_BIND=0.0.0.0
+      # 既定はローカル限定。画面もAPIも同じFastAPIが出す。
+      # スマホなどLAN内の別端末から見る場合は .env で API_BIND=0.0.0.0
       - "${API_BIND:-127.0.0.1}:${WEB_PORT:-8000}:8000"
     env_file:
       - .env
