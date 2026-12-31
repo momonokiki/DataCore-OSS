@@ -31,7 +31,7 @@ ADDON_TABLE_PREFIX = "addon_"
 NEEDS_PATH_RE = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\[\])?(\.[A-Za-z_][A-Za-z0-9_]*(\[\])?)*$"
 )
-REQUIRES_KEYS = {"table", "artifact", "needs"}
+REQUIRES_KEYS = {"table", "view", "artifact", "needs"}
 
 
 def load_declarations() -> tuple[dict[str, dict], dict[str, str]]:
@@ -104,6 +104,11 @@ def validate_shape(folder_name: str, decl: object) -> str | None:
                 f"produces の {table} は {ADDON_TABLE_PREFIX} で始まっていません"
                 " (アドオンテーブルの接頭語ルール)"
             )
+    views = decl.get("views", [])
+    if not isinstance(views, list) or not all(
+        isinstance(v, str) and v.startswith("v_") for v in views
+    ):
+        return "views は v_ で始まるビュー名のリストである必要があります"
     requires = decl.get("requires")
     if not isinstance(requires, list):
         return "requires はリストである必要があります"
@@ -113,8 +118,10 @@ def validate_shape(folder_name: str, decl: object) -> str | None:
         unknown = set(entry) - REQUIRES_KEYS
         if unknown:
             return f"requires に未知のキーがあります: {sorted(unknown)}"
-        if not isinstance(entry.get("table"), str) or not entry["table"]:
-            return "requires の table はテーブル名である必要があります"
+        has_table = isinstance(entry.get("table"), str) and bool(entry["table"])
+        has_view = isinstance(entry.get("view"), str) and entry["view"].startswith("v_")
+        if has_table == has_view:
+            return "requires には table か view のどちらか一方だけが必要です"
         if "artifact" in entry and not isinstance(entry["artifact"], str):
             return "requires の artifact は型名である必要があります"
         needs = entry.get("needs", [])
@@ -128,6 +135,11 @@ def validate_shape(folder_name: str, decl: object) -> str | None:
 def producers_of(table: str, declarations: dict[str, dict]) -> list[str]:
     """table を produces に宣言しているアドオン名の一覧。"""
     return [name for name, d in declarations.items() if table in d["produces"]]
+
+
+def view_producers_of(view: str, declarations: dict[str, dict]) -> list[str]:
+    """view を views に宣言しているアドオン名の一覧。"""
+    return [name for name, d in declarations.items() if view in d.get("views", [])]
 
 
 def transitive_needs(
@@ -145,8 +157,8 @@ def transitive_needs(
     while queue:
         current = queue.pop()
         for entry in declarations[current]["requires"]:
-            table = entry["table"]
-            if not table.startswith(ADDON_TABLE_PREFIX):
+            table = entry.get("table")
+            if not table or not table.startswith(ADDON_TABLE_PREFIX):
                 continue
             makers = producers_of(table, declarations)
             if any(m in planned for m in makers):
@@ -169,10 +181,13 @@ def find_cycle(enabled: list[str], declarations: dict[str, dict]) -> list[str]:
     for name in enabled:
         deps: list[str] = []
         for entry in declarations[name]["requires"]:
-            table = entry["table"]
-            if not table.startswith(ADDON_TABLE_PREFIX):
-                continue
-            for maker in producers_of(table, declarations):
+            table = entry.get("table")
+            makers = []
+            if table and table.startswith(ADDON_TABLE_PREFIX):
+                makers = producers_of(table, declarations)
+            elif entry.get("view"):
+                makers = view_producers_of(entry["view"], declarations)
+            for maker in makers:
                 if maker in enabled_set and maker != name and maker not in deps:
                     deps.append(maker)
         graph[name] = deps
@@ -234,13 +249,29 @@ def check_graph(
             else:
                 owner[table] = name
 
-    # requires の解決 (addon_ テーブルのみ)
+    # views の重複
+    view_owner: dict[str, str] = {}
+    for name in usable:
+        for view in declarations[name].get("views", []):
+            if view in view_owner:
+                problems.append(
+                    f"{view} を {view_owner[view]} と {name} の両方が "
+                    "views に宣言しています"
+                )
+            else:
+                view_owner[view] = name
+
+    # requires の解決 (addon_ テーブルとビュー)
     for name in usable:
         for entry in declarations[name]["requires"]:
-            table = entry["table"]
-            if not table.startswith(ADDON_TABLE_PREFIX):
-                continue
-            makers = producers_of(table, declarations)
+            if entry.get("view"):
+                table = entry["view"]
+                makers = view_producers_of(table, declarations)
+            else:
+                table = entry["table"]
+                if not table.startswith(ADDON_TABLE_PREFIX):
+                    continue
+                makers = producers_of(table, declarations)
             if any(m in enabled_set for m in makers):
                 continue
             if not makers:
@@ -290,7 +321,11 @@ def check_tables(
         if decl is None:
             problems.append(f"{name}: addon.json がありません")
             continue
-        declared = list(decl["produces"]) + [e["table"] for e in decl["requires"]]
+        declared = (
+            list(decl["produces"])
+            + list(decl.get("views", []))
+            + [e.get("table") or e.get("view") for e in decl["requires"]]
+        )
         for table in dict.fromkeys(declared):
             if table not in existing_tables:
                 problems.append(

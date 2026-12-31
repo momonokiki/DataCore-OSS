@@ -1,1 +1,1 @@
-{"name": "monthly_payments", "title": "今月の決済", "menu_order": 60, "requires": [{"table": "addon_l3_receipt_classify_exp_runs"}, {"table": "addon_l3_receipt_classify_exp_lines"}, {"table": "addon_l3_receipt_classify_exp_spans"}]}
+{"name": "monthly_payments", "title": "今月の決済", "menu_order": 60, "requires": [{"view": "v_receipt_extracted"}]}

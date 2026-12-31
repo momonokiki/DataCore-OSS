@@ -1,7 +1,9 @@
 
+import json
 import os
 import uuid
 import importlib
+from pathlib import Path
 
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
@@ -91,6 +93,7 @@ def run_database_initializer(session: Session) -> None:
     3. アドオンテーブルのカラム追加
     4. OCR RegistryのDB同期
     5. L2/L3固定シードの投入
+    6. 有効なL3アドオンのビュー作成
     """
 
     print("=== Database Initialization & Addon Loading ===")
@@ -195,6 +198,35 @@ def run_database_initializer(session: Session) -> None:
                 f"[Addon Migration] Added column "
                 f"'{column.name}' ({type_compile}) "
                 f"to {table_name}"
+            )
+
+    # 2.6 有効なL3アドオンのビュー作成
+    # addon.json の views に宣言されたビューを views/<名前>.sql から作る。
+    # テーブル作成の後でないと、参照先が無くて失敗する。
+    addons_dir = (
+        Path(__file__).resolve().parents[2]
+        / "layers" / "l3_structured" / "addons"
+    )
+    for addon_name in target_addons:
+        declaration_path = addons_dir / addon_name / "addon.json"
+        if not declaration_path.is_file():
+            continue
+        declaration = json.loads(
+            declaration_path.read_text(encoding="utf-8")
+        )
+        for view_name in declaration.get("views", []):
+            view_sql_path = (
+                addons_dir / addon_name / "views" / f"{view_name}.sql"
+            )
+            if not view_sql_path.is_file():
+                raise FileNotFoundError(
+                    f"ビュー定義が見つかりません: {view_sql_path}"
+                )
+            session.execute(
+                text(view_sql_path.read_text(encoding="utf-8"))
+            )
+            print(
+                f"-> ビューを作成しました: {view_name} ({addon_name})"
             )
 
     # 3. OCR Registryの同期
