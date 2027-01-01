@@ -82,6 +82,12 @@
 
   <section class="card">
     <h2>決済一覧</h2>
+    <div class="sort-row" aria-label="決済一覧の並び替え">
+      <span>並び替え</span>
+      <button type="button" class="sort-button" data-sort-key="date">日付</button>
+      <button type="button" class="sort-button" data-sort-key="amount">金額</button>
+      <button type="button" class="sort-button" data-sort-key="bonus">ボーナス</button>
+    </div>
     <p class="error" id="message"></p>
     <div id="items"></div>
   </section>

@@ -5,6 +5,9 @@
 const API = "/api/v1/addon-app/monthly-payments";
 let currentMonth = null; // "YYYY-MM"
 let editingManualId = null;
+let currentItems = [];
+let sortKey = "date";
+let sortDirection = -1; // 日付は新しい順、金額は大きい順、ボーナスは該当分が先
 
 function yen(n) {
   if (n === null || n === undefined) return "―";
@@ -49,7 +52,8 @@ async function load() {
       data.bonus_unknown_count > 0
         ? `日時・金額が取れず合計に入っていないボーナス印が ${data.bonus_unknown_count} 枚あります`
         : "";
-    renderItems(data.items || []);
+    currentItems = data.items || [];
+    renderItems();
     renderUnextracted(data.unextracted_items || []);
   } catch (e) {
     if (e.message !== "unauthorized") {
@@ -58,7 +62,31 @@ async function load() {
   }
 }
 
-function renderItems(items) {
+function sortedItems() {
+  const value = (item) => {
+    if (sortKey === "amount") return Number(item.amount) || 0;
+    if (sortKey === "bonus") return item.is_bonus ? 1 : 0;
+    return Date.parse(item.paid_at) || 0;
+  };
+  return [...currentItems].sort((a, b) => {
+    const diff = value(a) - value(b);
+    if (diff !== 0) return diff * sortDirection;
+    return (Date.parse(b.paid_at) || 0) - (Date.parse(a.paid_at) || 0);
+  });
+}
+
+function renderSortButtons() {
+  document.querySelectorAll(".sort-button").forEach((button) => {
+    const active = button.dataset.sortKey === sortKey;
+    button.setAttribute("aria-pressed", String(active));
+    const label = { date: "日付", amount: "金額", bonus: "ボーナス" }[button.dataset.sortKey];
+    button.textContent = active ? `${label} ${sortDirection === -1 ? "↓" : "↑"}` : label;
+  });
+}
+
+function renderItems() {
+  const items = sortedItems();
+  renderSortButtons();
   const container = document.getElementById("items");
   container.replaceChildren();
   if (items.length === 0) {
@@ -302,6 +330,17 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("manual-save").addEventListener("click", saveManual);
   document.getElementById("manual-cancel").addEventListener("click", resetManualForm);
   document.getElementById("upload-button").addEventListener("click", uploadFiles);
+  document.querySelectorAll(".sort-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (sortKey === button.dataset.sortKey) {
+        sortDirection *= -1;
+      } else {
+        sortKey = button.dataset.sortKey;
+        sortDirection = -1;
+      }
+      renderItems();
+    });
+  });
   document.getElementById("detail-close").addEventListener("click", () => {
     document.getElementById("detail-card").hidden = true;
   });
