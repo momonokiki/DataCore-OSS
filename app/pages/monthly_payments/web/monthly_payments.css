@@ -59,3 +59,15 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.sort-button[aria-pressed="true"] {
+  font-weight: bold;
+}
